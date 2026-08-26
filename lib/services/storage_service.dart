@@ -74,17 +74,28 @@ class StorageService extends ChangeNotifier {
     if (profile.lastPeriod != null) {
       final logsBox = Hive.box<String>(_boxLogs);
       final now = AppClock.now();
-      final normalizedDate = DateTime(profile.lastPeriod!.year, profile.lastPeriod!.month, profile.lastPeriod!.day);
-      final key = dateKey(normalizedDate);
+      final startDate = DateTime(profile.lastPeriod!.year, profile.lastPeriod!.month, profile.lastPeriod!.day);
+      final length = profile.periodLengthInDays > 0 ? profile.periodLengthInDays : 1;
+      final endDate = startDate.add(Duration(days: length - 1));
 
-      final seedLog = DayLog(
-        date: normalizedDate,
-        loggedAt: now,
-        periodStarted: true,
-      );
+      DateTime cur = startDate;
+      while (!cur.isAfter(endDate)) {
+        final isFirst = cur.isAtSameMomentAs(startDate);
+        final isLast = cur.isAtSameMomentAs(endDate);
+        final key = dateKey(cur);
 
-      _logs[key] = seedLog;
-      await logsBox.put(key, jsonEncode(seedLog.toJson()));
+        final seedLog = DayLog(
+          date: cur,
+          loggedAt: now,
+          periodStarted: isFirst,
+          periodEnded: isLast,
+          bleedingFlowLevel: 'Medium',
+        );
+
+        _logs[key] = seedLog;
+        await logsBox.put(key, jsonEncode(seedLog.toJson()));
+        cur = DateTime(cur.year, cur.month, cur.day + 1);
+      }
     }
     
     notifyListeners();
@@ -139,6 +150,40 @@ class StorageService extends ChangeNotifier {
       }
     }
     
+    notifyListeners();
+  }
+
+  Future<void> deleteLog(DateTime date) async {
+    final normalizedDate = DateTime(date.year, date.month, date.day);
+    final key = dateKey(normalizedDate);
+    _logs.remove(key);
+    final logsBox = Hive.box<String>(_boxLogs);
+    await logsBox.delete(key);
+
+    if (_profile != null) {
+      final allLogs = getAllLogs();
+      final newCycleLength = CycleExtractor.calculatePredictedCycleLength(allLogs);
+      final newPeriodLength = CycleExtractor.calculatePredictedPeriodLength(allLogs);
+      final startDates = allLogs
+          .where((l) => l.periodStarted)
+          .map((l) => DateTime(l.date.year, l.date.month, l.date.day))
+          .toList()
+        ..sort();
+      final latestStart = startDates.isNotEmpty ? startDates.last : null;
+
+      if (_profile!.lastPeriod != null && normalizedDate.isAtSameMomentAs(_profile!.lastPeriod!)) {
+        await saveProfile(_profile!.copyWith(
+          lastPeriod: latestStart,
+          cycleLengthInDays: newCycleLength,
+          periodLengthInDays: newPeriodLength,
+        ));
+      } else if (newCycleLength != _profile!.cycleLengthInDays || newPeriodLength != _profile!.periodLengthInDays) {
+        await saveProfile(_profile!.copyWith(
+          cycleLengthInDays: newCycleLength,
+          periodLengthInDays: newPeriodLength,
+        ));
+      }
+    }
     notifyListeners();
   }
 

@@ -18,6 +18,7 @@ class FertileOptInScreen extends StatelessWidget {
       final profile = UserProfile(
         cycleType: finalData.cycleType!,
         lastPeriod: finalData.lastPeriod!,
+        periodLengthInDays: finalData.periodLengthInDays ?? 4,
         showFertility: finalData.showFertility!,
       );
       await activeStorage.seedFromOnboarding(profile);

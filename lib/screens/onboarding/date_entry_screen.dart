@@ -8,6 +8,9 @@ import '../track/forgot_period_screen.dart';
 import '../../services/storage_service.dart';
 import 'package:circa_app/utils/app_clock.dart';
 
+import '../home/period_calendar_bottom_sheet.dart';
+import '../../utils/cycle_math.dart';
+
 class DateEntryScreen extends StatefulWidget {
   final OnboardingData data;
   final StorageService? storage;
@@ -19,40 +22,44 @@ class DateEntryScreen extends StatefulWidget {
 }
 
 class _DateEntryScreenState extends State<DateEntryScreen> {
-  DateTime? _selectedDate;
+  DateTime? _selectedStartDate;
+  DateTime? _selectedEndDate;
 
   @override
   void initState() {
     super.initState();
-    _selectedDate = widget.data.lastPeriod;
+    _selectedStartDate = widget.data.lastPeriod;
+    if (_selectedStartDate != null && widget.data.periodLengthInDays != null) {
+      _selectedEndDate = _selectedStartDate!.add(Duration(days: widget.data.periodLengthInDays! - 1));
+    }
   }
 
   Future<void> _pickDate() async {
-    final now = AppClock.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _selectedDate ?? now,
-      firstDate: now.subtract(const Duration(days: 365)),
-      lastDate: now,
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: CircaColors.accent,
-              onPrimary: CircaColors.paper,
-              onSurface: CircaColors.ink,
-            ),
-          ),
-          child: child!,
-        );
-      },
+    final result = await PeriodCalendarBottomSheet.show(
+      context,
+      storage: widget.storage,
+      initialFocusedDate: _selectedStartDate,
+      initialRangeStart: _selectedStartDate,
+      initialRangeEnd: _selectedEndDate,
+      title: "When was your last period?",
+      actionLabel: "Confirm Dates",
+      returnRangeOnly: true,
     );
 
-    if (picked != null) {
+    if (result is DateTimeRange) {
       setState(() {
-        _selectedDate = picked;
+        _selectedStartDate = result.start;
+        _selectedEndDate = result.end.isAtSameMomentAs(result.start) ? null : result.end;
       });
     }
+  }
+
+  String _formatSelectedDates() {
+    if (_selectedStartDate == null) return "Select Dates";
+    if (_selectedEndDate == null || _selectedStartDate!.isAtSameMomentAs(_selectedEndDate!)) {
+      return DateFormat.yMMMMd().format(_selectedStartDate!);
+    }
+    return "${DateFormat("MMM d").format(_selectedStartDate!)} – ${DateFormat("MMM d, y").format(_selectedEndDate!)}";
   }
 
   @override
@@ -72,10 +79,10 @@ class _DateEntryScreenState extends State<DateEntryScreen> {
               const SizedBox(height: 16),
               Text("FINDING YOUR RHYTHM", style: CircaColors.eyebrow),
               const SizedBox(height: 12),
-              Text("When did your last period start?", style: CircaColors.title),
+              Text("When was your last period?", style: CircaColors.title),
               const SizedBox(height: 12),
               Text(
-                "Just the first day of your most recent period; your best guess is fine.",
+                "Select the start and end date of your period; your best guess is fine.",
                 style: CircaColors.helpText,
               ),
               const SizedBox(height: 32),
@@ -95,7 +102,7 @@ class _DateEntryScreenState extends State<DateEntryScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        "FIRST DAY OF LAST PERIOD",
+                        "LAST PERIOD",
                         style: CircaColors.eyebrow.copyWith(
                           color: CircaColors.muted,
                           fontSize: 10,
@@ -104,12 +111,10 @@ class _DateEntryScreenState extends State<DateEntryScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        _selectedDate == null 
-                            ? "Select a date" 
-                            : DateFormat.yMMMMd().format(_selectedDate!),
+                        _formatSelectedDates(),
                         style: TextStyle(
                           fontSize: 16,
-                          color: _selectedDate == null ? CircaColors.muted : CircaColors.ink,
+                          color: _selectedStartDate == null ? CircaColors.muted : CircaColors.ink,
                         ),
                       ),
                     ],
@@ -121,8 +126,15 @@ class _DateEntryScreenState extends State<DateEntryScreen> {
               
               CircaButton(
                 label: "Continue",
-                onPressed: _selectedDate == null ? null : () {
-                  final newData = widget.data.copyWith(lastPeriod: _selectedDate);
+                onPressed: _selectedStartDate == null ? null : () {
+                  final periodDays = (_selectedStartDate != null && _selectedEndDate != null)
+                      ? (CycleMath.daysBetween(_selectedStartDate!, _selectedEndDate!) + 1)
+                      : (widget.data.periodLengthInDays ?? 4);
+
+                  final newData = widget.data.copyWith(
+                    lastPeriod: _selectedStartDate,
+                    periodLengthInDays: periodDays,
+                  );
                   Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => FertileOptInScreen(data: newData, storage: widget.storage)),
                   );

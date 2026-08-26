@@ -133,15 +133,20 @@ void main() {
         await tester.tap(menstrualCard);
         await tester.pumpAndSettle();
 
-        // 2. DateEntryScreen - Tap date field to open Picker, tap OK to select today's date
-        final selectDateText = find.text('Select a date');
+        // 2. DateEntryScreen - Tap date field to open PeriodCalendarBottomSheet, pick date, tap Confirm Dates
+        final selectDateText = find.text('Select Dates');
         expect(selectDateText, findsOneWidget);
         await tester.tap(selectDateText);
         await tester.pumpAndSettle();
 
-        final okButton = find.text('OK');
-        expect(okButton, findsOneWidget);
-        await tester.tap(okButton);
+        final day15 = find.text('15');
+        await tester.ensureVisible(day15.first);
+        await tester.tap(day15.first);
+        await tester.pumpAndSettle();
+
+        final confirmButton = find.text('Confirm Dates');
+        expect(confirmButton, findsOneWidget);
+        await tester.tap(confirmButton);
         await tester.pumpAndSettle();
 
         // Now date should be selected and "Continue" button should be active
@@ -198,15 +203,20 @@ void main() {
         await tester.tap(menstrualCard);
         await tester.pumpAndSettle();
 
-        // 2. DateEntryScreen - Tap date field to open Picker, tap OK to select today's date
-        final selectDateText = find.text('Select a date');
-        expect(selectDateText, findsOneWidget);
-        await tester.tap(selectDateText);
+        // 2. DateEntryScreen - Tap date field to open PeriodCalendarBottomSheet, pick date, tap Confirm Dates
+        final selectDateTextB = find.text('Select Dates');
+        expect(selectDateTextB, findsOneWidget);
+        await tester.tap(selectDateTextB);
         await tester.pumpAndSettle();
 
-        final okButton = find.text('OK');
-        expect(okButton, findsOneWidget);
-        await tester.tap(okButton);
+        final day15B = find.text('15');
+        await tester.ensureVisible(day15B.first);
+        await tester.tap(day15B.first);
+        await tester.pumpAndSettle();
+
+        final confirmButtonB = find.text('Confirm Dates');
+        expect(confirmButtonB, findsOneWidget);
+        await tester.tap(confirmButtonB);
         await tester.pumpAndSettle();
 
         // Now date should be selected and "Continue" button should be active

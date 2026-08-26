@@ -221,22 +221,28 @@ void main() {
       }
     });
 
-    test('seedFromOnboarding seeds exactly 1 DayLog with periodStarted = true and no extra bleeding days', () async {
+    test('seedFromOnboarding seeds full period range of DayLogs with start and end', () async {
       final date = DateTime(2026, 5, 10);
       final profile = UserProfile(
         cycleType: CycleType.periods,
         lastPeriod: date,
+        periodLengthInDays: 4,
         showFertility: false,
       );
 
       await storage.seedFromOnboarding(profile);
 
       final allLogs = storage.getAllLogs();
-      expect(allLogs.length, 1);
+      expect(allLogs.length, 4);
       expect(allLogs.first.date, date);
       expect(allLogs.first.periodStarted, isTrue);
       expect(allLogs.first.periodEnded, isFalse);
-      expect(allLogs.first.bleedingFlowLevel, isNull);
+      expect(allLogs.first.bleedingFlowLevel, 'Medium');
+
+      expect(allLogs.last.date, DateTime(2026, 5, 13));
+      expect(allLogs.last.periodStarted, isFalse);
+      expect(allLogs.last.periodEnded, isTrue);
+      expect(allLogs.last.bleedingFlowLevel, 'Medium');
     });
   });
 }
