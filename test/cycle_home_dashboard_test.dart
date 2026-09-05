@@ -11,12 +11,15 @@ import 'package:circa_app/models/user_profile.dart';
 import 'package:circa_app/models/day_log.dart';
 import 'package:circa_app/models/cycle_type.dart';
 
+import 'package:circa_app/utils/app_clock.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory tempDir;
   late StorageService storage;
 
   setUp(() async {
+    AppClock.setFixedTime(DateTime(2026, 8, 15));
     tempDir = Directory.systemTemp.createTempSync('cycle_home_test_');
     Hive.init(tempDir.path);
     storage = StorageService(boxSuffix: '_ch_test_${DateTime.now().microsecondsSinceEpoch}');
@@ -41,6 +44,7 @@ void main() {
   });
 
   tearDown(() async {
+    AppClock.reset();
     Hive.resetAdapters();
     if (tempDir.existsSync()) {
       try {
@@ -72,8 +76,8 @@ void main() {
     expect(find.text('LAST FERTILE WINDOW'), findsOneWidget);
     expect(find.text('NEXT FERTILE WINDOW'), findsOneWidget);
 
-    // Verify Track Symptoms button
-    expect(find.text('Track Symptoms'), findsOneWidget);
+    // Verify SYMPTOMS section is rendered
+    expect(find.text('SYMPTOMS'), findsOneWidget);
   });
 
   testWidgets('Tapping a date on horizontal date slider updates focused date WITHOUT logging a period', (WidgetTester tester) async {
@@ -95,8 +99,9 @@ void main() {
     await tester.tap(day20Finder.first);
     await tester.pumpAndSettle();
 
-    // Verify focused header updates to August 20
-    expect(find.textContaining('August 20'), findsOneWidget);
+    // Verify focused cycle day updates to Cycle Day 20 and shows Back to Today
+    expect(find.text('CYCLE DAY 20'), findsOneWidget);
+    expect(find.text('Back to Today'), findsOneWidget);
 
     // Verify that Day 20 did NOT have a period automatically logged in storage
     final day20Log = storage.getLogForDate(DateTime(2026, 8, 20));
@@ -127,7 +132,7 @@ void main() {
     expect(find.text('Log Period'), findsOneWidget);
   });
 
-  testWidgets('Tapping Track Symptoms navigates to SymptomsSubScreen for the focused date', (WidgetTester tester) async {
+  testWidgets('Tapping Symptoms card navigates to SymptomsSubScreen for the focused date', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(800, 1200);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() => tester.view.resetPhysicalSize());
@@ -140,9 +145,9 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    // Tap Track Symptoms
-    final trackButtonFinder = find.text('Track Symptoms');
-    await tester.tap(trackButtonFinder);
+    // Tap Symptoms card
+    final symptomsCardFinder = find.text('NOTHING LOGGED YET');
+    await tester.tap(symptomsCardFinder);
     await tester.pumpAndSettle();
 
     // Verify SymptomsSubScreen is pushed

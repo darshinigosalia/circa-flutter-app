@@ -14,6 +14,8 @@ import '../services/storage_service.dart';
 
 import '../models/pregnancy_outcome.dart';
 
+final RouteObserver<ModalRoute<void>> appRouteObserver = RouteObserver<ModalRoute<void>>();
+
 Widget resolveHome(UserProfile? profile, [StorageService? storage]) {
   final activeStorage = storage ?? storageService;
 

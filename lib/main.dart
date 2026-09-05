@@ -84,6 +84,7 @@ class _CircaAppState extends State<CircaApp> with WidgetsBindingObserver {
           title: 'Circa',
           theme: CircaColors.theme,
           debugShowCheckedModeBanner: false,
+          navigatorObservers: [appRouteObserver],
           home: resolveHome(_activeStorage.profile, _activeStorage),
           builder: (context, child) {
             return Stack(

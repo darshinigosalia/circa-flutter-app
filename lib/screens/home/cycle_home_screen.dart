@@ -6,6 +6,8 @@ import '../../models/day_log.dart';
 import '../../services/storage_service.dart';
 import '../../utils/cycle_math.dart';
 import '../../utils/cycle_extractor.dart';
+import '../../utils/route_resolver.dart';
+import '../../utils/constants.dart';
 import '../common/components.dart';
 import '../track/symptoms_sub_screen.dart';
 import '../charts/charts_screen.dart';
@@ -27,7 +29,7 @@ class CycleHomeScreen extends StatefulWidget {
   State<CycleHomeScreen> createState() => _CycleHomeScreenState();
 }
 
-class _CycleHomeScreenState extends State<CycleHomeScreen> {
+class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, SingleTickerProviderStateMixin {
   static const int _virtualCenterIndex = 100000;
   static const int _virtualTotalDays = 200000;
 
@@ -36,6 +38,13 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> {
   DateTime _displayMonth = DateTime(AppClock.now().year, AppClock.now().month, 1);
   bool _isTodayInView = true;
   final ScrollController _dateStripScrollController = ScrollController();
+  final GlobalKey _symptomsSectionKey = GlobalKey();
+
+  late AnimationController _hintAnimController;
+  late Animation<double> _fadeAnimation;
+  late Animation<Offset> _slideAnimation;
+  late Animation<double> _arrowBobAnimation;
+  bool _showHint = false;
 
   @override
   void initState() {
@@ -47,16 +56,124 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> {
     _isTodayInView = true;
     _dateStripScrollController.addListener(_onScroll);
 
+    _hintAnimController = AnimationController(
+      vsync: this,
+      duration: AppConstants.symptomsHintDuration,
+    );
+
+    _fadeAnimation = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 0.0, end: 1.0).chain(CurveTween(curve: Curves.easeOut)),
+        weight: 10,
+      ),
+      TweenSequenceItem(
+        tween: ConstantTween<double>(1.0),
+        weight: 75,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 1.0, end: 0.0).chain(CurveTween(curve: Curves.easeIn)),
+        weight: 15,
+      ),
+    ]).animate(_hintAnimController);
+
+    _slideAnimation = TweenSequence<Offset>([
+      TweenSequenceItem(
+        tween: Tween<Offset>(begin: const Offset(0, 0.5), end: Offset.zero).chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 10,
+      ),
+      TweenSequenceItem(
+        tween: ConstantTween<Offset>(Offset.zero),
+        weight: 90,
+      ),
+    ]).animate(_hintAnimController);
+
+    _arrowBobAnimation = TweenSequence<double>([
+      TweenSequenceItem(tween: ConstantTween<double>(0.0), weight: 10),
+      TweenSequenceItem(tween: Tween<double>(begin: 0.0, end: 4.0).chain(CurveTween(curve: Curves.easeInOut)), weight: 10),
+      TweenSequenceItem(tween: Tween<double>(begin: 4.0, end: 0.0).chain(CurveTween(curve: Curves.easeInOut)), weight: 10),
+      TweenSequenceItem(tween: Tween<double>(begin: 0.0, end: 4.0).chain(CurveTween(curve: Curves.easeInOut)), weight: 10),
+      TweenSequenceItem(tween: Tween<double>(begin: 4.0, end: 0.0).chain(CurveTween(curve: Curves.easeInOut)), weight: 10),
+      TweenSequenceItem(tween: Tween<double>(begin: 0.0, end: 4.0).chain(CurveTween(curve: Curves.easeInOut)), weight: 10),
+      TweenSequenceItem(tween: Tween<double>(begin: 4.0, end: 0.0).chain(CurveTween(curve: Curves.easeInOut)), weight: 10),
+      TweenSequenceItem(tween: Tween<double>(begin: 0.0, end: 4.0).chain(CurveTween(curve: Curves.easeInOut)), weight: 10),
+      TweenSequenceItem(tween: Tween<double>(begin: 4.0, end: 0.0).chain(CurveTween(curve: Curves.easeInOut)), weight: 10),
+      TweenSequenceItem(tween: ConstantTween<double>(0.0), weight: 10),
+    ]).animate(_hintAnimController);
+
+    _hintAnimController.addStatusListener((status) {
+      if (status == AnimationStatus.completed) {
+        if (mounted) {
+          setState(() {
+            _showHint = false;
+          });
+        }
+      }
+    });
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scrollToFocusedDate(animate: false);
+      _checkSymptomsVisibilityAndTrigger();
     });
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final modalRoute = ModalRoute.of(context);
+    if (modalRoute != null) {
+      appRouteObserver.subscribe(this, modalRoute);
+    }
+  }
+
+  @override
   void dispose() {
+    appRouteObserver.unsubscribe(this);
+    _hintAnimController.dispose();
     _dateStripScrollController.removeListener(_onScroll);
     _dateStripScrollController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didPopNext() {
+    _checkSymptomsVisibilityAndTrigger();
+  }
+
+  @override
+  void didPush() {
+    _checkSymptomsVisibilityAndTrigger();
+  }
+
+  void _checkSymptomsVisibilityAndTrigger() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final targetContext = _symptomsSectionKey.currentContext;
+      if (targetContext == null) return;
+
+      final renderBox = targetContext.findRenderObject() as RenderBox?;
+      if (renderBox == null || !renderBox.hasSize) return;
+
+      final position = renderBox.localToGlobal(Offset.zero);
+      final size = renderBox.size;
+      final mediaQuery = MediaQuery.of(context);
+      final screenHeight = mediaQuery.size.height;
+      final topBoundary = mediaQuery.padding.top;
+      final bottomBoundary = screenHeight - mediaQuery.padding.bottom;
+
+      final bool is100PercentVisible = position.dy >= topBoundary && (position.dy + size.height) <= bottomBoundary;
+
+      if (!is100PercentVisible) {
+        _triggerHintAnimation();
+      }
+    });
+  }
+
+  void _triggerHintAnimation() {
+    if (!mounted) return;
+    setState(() {
+      _showHint = true;
+    });
+    _hintAnimController.forward(from: 0.0);
   }
 
   void _onScroll() {
@@ -119,8 +236,11 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> {
       storage: widget.storage,
       initialFocusedDate: _focusedDate,
     );
-    if (result == true && mounted) {
-      setState(() {});
+    if (mounted) {
+      if (result == true) {
+        setState(() {});
+      }
+      _checkSymptomsVisibilityAndTrigger();
     }
   }
 
@@ -195,11 +315,12 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> {
           backgroundColor: CircaColors.bg,
           drawer: CircaDrawer(storage: widget.storage, activeRoute: 'Home'),
           appBar: _buildAppBar(logoAngle),
-          body: Column(
+          body: Stack(
             children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 16),
+              SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 16),
+                child: SafeArea(
+                  top: false,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -235,10 +356,6 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> {
                       Text("${phase.name} phase", style: CircaColors.title),
                       const SizedBox(height: 6),
                       Text(phase.note, style: CircaColors.helpText),
-                      const SizedBox(height: 24),
-
-                      // Focused Date Status Pill
-                      _buildFocusedDayHeader(),
                       const SizedBox(height: 24),
 
                       // 2x2 Metrics Grid
@@ -298,58 +415,73 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> {
                           style: CircaColors.helpText.copyWith(fontSize: 13),
                         ),
                       ),
+                      const SizedBox(height: 24),
+
+                      // SYMPTOMS Section
+                      _buildSymptomsSection(),
                       const SizedBox(height: 32),
                     ],
                   ),
                 ),
               ),
-
-              // Bottom Action Bar
-              Container(
-                decoration: const BoxDecoration(
-                  color: CircaColors.bg,
-                  border: Border(top: BorderSide(color: CircaColors.line, width: 1.5)),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 16),
-                child: SafeArea(
-                  top: false,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        flex: 2,
-                        child: CircaButton(
-                          label: "Track Symptoms",
-                          onPressed: () async {
-                            final existing = widget.storage.getLogForDate(_focusedDate);
-                            final draft = existing?.copyWith() ?? DayLog(date: _focusedDate, loggedAt: AppClock.now());
-
-                            await Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => SymptomsSubScreen(
-                                  draft: draft,
+              if (_showHint)
+                Positioned(
+                  left: 20,
+                  right: 20,
+                  bottom: 24,
+                  child: IgnorePointer(
+                    child: Center(
+                      child: SlideTransition(
+                        position: _slideAnimation,
+                        child: FadeTransition(
+                          opacity: _fadeAnimation,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: CircaColors.ink,
+                              borderRadius: BorderRadius.circular(100),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withOpacity(0.18),
+                                  blurRadius: 12,
+                                  offset: const Offset(0, 4),
                                 ),
-                              ),
-                            );
-                          },
+                              ],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Text(
+                                  "You can track symptoms below",
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                AnimatedBuilder(
+                                  animation: _arrowBobAnimation,
+                                  builder: (context, child) {
+                                    return Transform.translate(
+                                      offset: Offset(0, _arrowBobAnimation.value),
+                                      child: child,
+                                    );
+                                  },
+                                  child: const Icon(
+                                    Icons.arrow_downward_rounded,
+                                    size: 16,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        flex: 1,
-                        child: CircaButton(
-                          label: "Charts",
-                          isGhost: true,
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(builder: (_) => ChartsScreen(storage: widget.storage)),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         );
@@ -491,58 +623,304 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> {
     );
   }
 
-  Widget _buildFocusedDayHeader() {
-    final log = widget.storage.getLogForDate(_focusedDate);
-    final isPeriodDay = log != null && (log.periodStarted || log.periodEnded || log.bleedingFlowLevel != null);
-    final symptomsCount = log?.symptoms.length ?? 0;
+  int _countSymptoms(DayLog? log) {
+    if (log == null) return 0;
+    int count = 0;
+    if (log.bleedingFlowLevel != null) count++;
+    if (log.dischargeAmount != null) count++;
+    count += log.symptoms.length;
+    count += log.customSymptoms.length;
+    if (log.notes.isNotEmpty) count++;
+    return count;
+  }
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: CircaColors.paper,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: CircaColors.line, width: 1.5),
+  List<String> _getLoggedSymptomChips(DayLog? log) {
+    if (log == null) return [];
+    final chips = <String>[];
+    
+    // Bleeding Flow
+    if (log.bleedingFlowLevel != null) {
+      chips.add(log.bleedingFlowColour != null 
+          ? "Bleeding: ${log.bleedingFlowLevel} (${log.bleedingFlowColour})" 
+          : "Bleeding: ${log.bleedingFlowLevel}");
+    }
+    
+    // Discharge
+    if (log.dischargeAmount != null) {
+      chips.add(log.dischargeColour != null
+          ? "Discharge: ${log.dischargeAmount} (${log.dischargeColour})"
+          : "Discharge: ${log.dischargeAmount}");
+    }
+    
+    // Standard Symptoms
+    for (final entry in log.symptoms.entries) {
+      final name = entry.key;
+      final val = entry.value;
+      
+      if (name == 'Mood changes') {
+        if (val == 'Low') {
+          chips.add('Low mood');
+        } else if (val == 'Positive') {
+          chips.add('Positive mood');
+        } else if (val.isNotEmpty) {
+          chips.add('$val mood');
+        } else {
+          chips.add('Mood changes');
+        }
+      } else if (name == 'Headaches' && (val.isEmpty || val.toLowerCase() == 'mild' || val.toLowerCase() == 'moderate' || val.toLowerCase() == 'severe')) {
+        chips.add(val.isNotEmpty ? "$name: $val" : "Headache");
+      } else if (val.isNotEmpty) {
+        chips.add('$name: $val');
+      } else {
+        chips.add(name);
+      }
+    }
+    
+    // Custom Symptoms
+    for (final cs in log.customSymptoms) {
+      chips.add(cs.detail.isNotEmpty ? "${cs.name}: ${cs.detail}" : cs.name);
+    }
+    
+    // Notes
+    if (log.notes.isNotEmpty) {
+      final notePreview = log.notes.length > 20 ? "${log.notes.substring(0, 20)}..." : log.notes;
+      chips.add("Note: $notePreview");
+    }
+    
+    return chips;
+  }
+
+  void _openSymptomsTracker() async {
+    final existing = widget.storage.getLogForDate(_focusedDate);
+    final draft = existing?.copyWith() ?? DayLog(date: _focusedDate, loggedAt: AppClock.now());
+
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SymptomsSubScreen(
+          draft: draft,
+        ),
       ),
-      child: Row(
+    );
+    if (mounted) {
+      _checkSymptomsVisibilityAndTrigger();
+    }
+  }
+
+  Widget _buildSymptomsSection() {
+    final log = widget.storage.getLogForDate(_focusedDate);
+    final count = _countSymptoms(log);
+    final chips = _getLoggedSymptomChips(log);
+
+    return KeyedSubtree(
+      key: _symptomsSectionKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: isPeriodDay ? CircaColors.apricot : CircaColors.accentSoft,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              isPeriodDay ? Icons.water_drop : Icons.calendar_today,
-              color: isPeriodDay ? CircaColors.clay : CircaColors.accentDeep,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  DateFormat("EEEE, MMMM d").format(_focusedDate),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
-                    color: CircaColors.ink,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  isPeriodDay
-                      ? "Period logged • $symptomsCount symptoms"
-                      : (symptomsCount > 0 ? "$symptomsCount symptoms logged" : "No symptoms logged yet"),
-                  style: CircaColors.helpText.copyWith(fontSize: 13),
-                ),
-              ],
-            ),
-          ),
+          Text("SYMPTOMS", style: CircaColors.eyebrow),
+          const SizedBox(height: 12),
+          if (chips.isNotEmpty)
+            _buildLoggedSymptomsCard(count, chips)
+          else
+            _buildEmptySymptomsCard(),
         ],
       ),
     );
+  }
+
+  Widget _buildLoggedSymptomsCard(int count, List<String> chips) {
+    return GestureDetector(
+      onTap: _openSymptomsTracker,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: CircaColors.paper,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: CircaColors.line, width: 1.5),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: CircaColors.accentSoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(
+                    Icons.calendar_today_outlined,
+                    size: 18,
+                    color: CircaColors.accentDeep,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    "$count ${count == 1 ? 'SYMPTOM' : 'SYMPTOMS'} LOGGED",
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.2,
+                      color: CircaColors.muted,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.edit_outlined, size: 18, color: CircaColors.muted),
+                  onPressed: _openSymptomsTracker,
+                  splashRadius: 20,
+                  constraints: const BoxConstraints(),
+                  padding: EdgeInsets.zero,
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: chips.map((chipText) {
+                return Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: CircaColors.apricot,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    chipText,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: CircaColors.clay,
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptySymptomsCard() {
+    return GestureDetector(
+      onTap: _openSymptomsTracker,
+      child: CustomPaint(
+        painter: DashedRRectPainter(
+          color: CircaColors.line,
+          strokeWidth: 1.5,
+          dash: 5.0,
+          gap: 4.0,
+          radius: 16.0,
+        ),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: CircaColors.accentSoft,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.spa_outlined,
+                      size: 20,
+                      color: CircaColors.accentDeep,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Text(
+                      "NOTHING LOGGED YET",
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.2,
+                        color: CircaColors.muted,
+                      ),
+                    ),
+                  ),
+                  const Icon(Icons.add, size: 20, color: CircaColors.muted),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                "Tap to note how today felt — energy, mood, cramps, anything.",
+                style: CircaColors.helpText.copyWith(
+                  fontSize: 14,
+                  color: CircaColors.muted,
+                  height: 1.45,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class DashedRRectPainter extends CustomPainter {
+  final Color color;
+  final double strokeWidth;
+  final double gap;
+  final double dash;
+  final double radius;
+
+  DashedRRectPainter({
+    this.color = CircaColors.line,
+    this.strokeWidth = 1.5,
+    this.dash = 5.0,
+    this.gap = 4.0,
+    this.radius = 16.0,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = strokeWidth
+      ..style = PaintingStyle.stroke;
+
+    final rrect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(strokeWidth / 2, strokeWidth / 2, size.width - strokeWidth, size.height - strokeWidth),
+      Radius.circular(radius),
+    );
+    final path = Path()..addRRect(rrect);
+
+    final pathMetrics = path.computeMetrics();
+    for (final metric in pathMetrics) {
+      double distance = 0.0;
+      while (distance < metric.length) {
+        final double nextDistance = distance + dash;
+        canvas.drawPath(
+          metric.extractPath(distance, nextDistance.clamp(0.0, metric.length)),
+          paint,
+        );
+        distance = nextDistance + gap;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant DashedRRectPainter oldDelegate) {
+    return oldDelegate.color != color ||
+        oldDelegate.strokeWidth != strokeWidth ||
+        oldDelegate.dash != dash ||
+        oldDelegate.gap != gap ||
+        oldDelegate.radius != radius;
   }
 }
