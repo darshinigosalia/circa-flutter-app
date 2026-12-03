@@ -293,18 +293,27 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
         final daysToNextPeriod = CycleMath.daysBetween(today, nextPeriod);
         final nextPeriodCountdown = daysToNextPeriod == 0 ? "Today" : "in $daysToNextPeriod days";
 
-        // 3. Last Fertile Window
+        // 3 & 4. Last / Next Fertile Window
+        // A window is "last" only once it has started; otherwise the current
+        // cycle's window is still upcoming and becomes the "next" one.
         final ovDayOffset = CycleMath.getOvulationDay(cycleLengthInDays) - 1;
-        final lastOvDate = lmp.add(Duration(days: ovDayOffset));
-        final lastFertileStart = lastOvDate.subtract(const Duration(days: 3));
-        final lastFertileEnd = lastOvDate.add(const Duration(days: 1));
+        DateTime fertileStartFor(DateTime cycleStart) =>
+            cycleStart.add(Duration(days: ovDayOffset - 3));
+        DateTime fertileEndFor(DateTime cycleStart) =>
+            cycleStart.add(Duration(days: ovDayOffset + 1));
+
+        final prevCycleStart = lmp.subtract(Duration(days: cycleLengthInDays));
+        final currentWindowStarted = !fertileStartFor(lmp).isAfter(today);
+        final lastCycleStart = currentWindowStarted ? lmp : prevCycleStart;
+        final nextCycleStart = currentWindowStarted ? nextPeriod : lmp;
+
+        final lastFertileStart = fertileStartFor(lastCycleStart);
+        final lastFertileEnd = fertileEndFor(lastCycleStart);
         final lastFertileDates = "${DateFormat("MMM d").format(lastFertileStart)} – ${DateFormat("MMM d").format(lastFertileEnd)}";
         final lastFertileSubtitle = "$cycleLengthInDays day avg";
 
-        // 4. Next Fertile Window
-        final nextOvDate = nextPeriod.add(Duration(days: ovDayOffset));
-        final nextFertileStart = nextOvDate.subtract(const Duration(days: 3));
-        final nextFertileEnd = nextOvDate.add(const Duration(days: 1));
+        final nextFertileStart = fertileStartFor(nextCycleStart);
+        final nextFertileEnd = fertileEndFor(nextCycleStart);
         final nextFertileDates = "~${DateFormat("MMM d").format(nextFertileStart)} – ${DateFormat("MMM d").format(nextFertileEnd)}";
         final daysToNextFertile = CycleMath.daysBetween(today, nextFertileStart);
         final nextFertileSubtitle = daysToNextFertile > 0 ? "in $daysToNextFertile days" : "$cycleLengthInDays day avg";
