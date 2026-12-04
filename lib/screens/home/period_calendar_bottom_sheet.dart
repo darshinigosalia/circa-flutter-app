@@ -61,6 +61,17 @@ class PeriodCalendarBottomSheet extends StatefulWidget {
   State<PeriodCalendarBottomSheet> createState() => _PeriodCalendarBottomSheetState();
 }
 
+class _PeriodEntry {
+  final DateTime start;
+  final DateTime? end;
+  final DateTime? origStart;
+  final DateTime? origEnd;
+  final bool isActive;
+  _PeriodEntry(this.start, this.end, this.origStart, this.origEnd, {this.isActive = false});
+  DateTime get effEnd => end ?? start;
+  bool contains(DateTime d) => !d.isBefore(start) && !d.isAfter(effEnd);
+}
+
 class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
   late DateTime _displayMonth;
   DateTime? _rangeStart;
@@ -68,6 +79,43 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
   DateTime? _originalRangeStart;
   DateTime? _originalRangeEnd;
   bool _isSaving = false;
+  final List<_PeriodEntry> _staged = [];
+
+  List<_PeriodEntry> _allPeriods() => [
+        ..._staged,
+        if (_rangeStart != null)
+          _PeriodEntry(_rangeStart!, _rangeEnd, _originalRangeStart, _originalRangeEnd, isActive: true),
+      ];
+
+  void _commitActive() {
+    if (_rangeStart != null) {
+      _staged.add(_PeriodEntry(_rangeStart!, _rangeEnd, _originalRangeStart, _originalRangeEnd));
+    }
+    _rangeStart = null;
+    _rangeEnd = null;
+    _originalRangeStart = null;
+    _originalRangeEnd = null;
+  }
+
+  void _activate(_PeriodEntry p) {
+    _rangeStart = p.start;
+    _rangeEnd = p.end;
+    _originalRangeStart = p.origStart;
+    _originalRangeEnd = p.origEnd;
+  }
+
+  void _removePeriod(_PeriodEntry p) {
+    setState(() {
+      if (p.isActive) {
+        _rangeStart = null;
+        _rangeEnd = null;
+        _originalRangeStart = null;
+        _originalRangeEnd = null;
+      } else {
+        _staged.remove(p);
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -80,8 +128,6 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
       _rangeEnd = widget.initialRangeEnd;
       _originalRangeStart = _rangeStart;
       _originalRangeEnd = _rangeEnd;
-    } else if (widget.storage != null && !widget.returnRangeOnly) {
-      _loadActiveRangeForMonth(_displayMonth, targetDate: DateTime(now.year, now.month, now.day));
     }
   }
 
@@ -135,7 +181,6 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
   void _changeMonth(int delta) {
     setState(() {
       _displayMonth = DateTime(_displayMonth.year, _displayMonth.month + delta, 1);
-      _loadActiveRangeForMonth(_displayMonth);
     });
   }
 
@@ -143,26 +188,42 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
   void handleDateTap(DateTime rawDate) {
     final date = DateTime(rawDate.year, rawDate.month, rawDate.day);
 
-    // If we have an active range in another month or > 10 days away:
-    if (_rangeStart != null && !widget.returnRangeOnly) {
-      final distanceToStart = (date.difference(_rangeStart!).inDays).abs();
-      final distanceToEnd = _rangeEnd != null ? (date.difference(_rangeEnd!).inDays).abs() : distanceToStart;
+    if (!widget.returnRangeOnly) {
+      // Tapping inside an already-staged period re-activates it for editing.
+      final idx = _staged.indexWhere((p) => p.contains(date));
+      if (idx != -1) {
+        setState(() {
+          final p = _staged.removeAt(idx);
+          _commitActive();
+          _activate(p);
+        });
+        return;
+      }
+    }
 
-      // If user tapped far away (> 10 days from start and end), switch to or start a new period
-      if (distanceToStart > 10 && distanceToEnd > 10) {
+    // Start a new period (or load a saved one) when nothing is active or the tap is > 10 days away.
+    if (!widget.returnRangeOnly) {
+      bool far = _rangeStart == null;
+      if (!far) {
+        final distanceToStart = (date.difference(_rangeStart!).inDays).abs();
+        final distanceToEnd = _rangeEnd != null ? (date.difference(_rangeEnd!).inDays).abs() : distanceToStart;
+        far = distanceToStart > 10 && distanceToEnd > 10;
+      }
+      if (far) {
         final existingCycle = widget.storage != null ? _findCycleForDate(date, widget.storage!.getAllLogs()) : null;
         setState(() {
+          _commitActive();
           if (existingCycle != null) {
             final start = existingCycle.startDate;
             final end = existingCycle.periodEndDate ?? (existingCycle.periodLength != null ? start.add(Duration(days: existingCycle.periodLength! - 1)) : start);
             _rangeStart = start;
             _rangeEnd = end.isAtSameMomentAs(start) ? null : end;
+            _originalRangeStart = _rangeStart;
+            _originalRangeEnd = _rangeEnd;
           } else {
             _rangeStart = date;
             _rangeEnd = null;
           }
-          _originalRangeStart = _rangeStart;
-          _originalRangeEnd = _rangeEnd;
         });
         return;
       }
@@ -251,83 +312,90 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
     }
   }
 
-  Future<void> _saveSelectedPeriod() async {
-    if (_rangeStart == null) return;
-    setState(() => _isSaving = true);
-
-    final start = _rangeStart!;
-    final end = _rangeEnd ?? _rangeStart!;
+  Future<void> _savePeriod(_PeriodEntry period) async {
+    final start = period.start;
+    final end = period.effEnd;
     final now = AppClock.now();
-
-    if (widget.storage != null && !widget.returnRangeOnly) {
-      // 1. Clean up days that were in the original range but are NOT in the new range
-      final Set<DateTime> datesToUnlog = {};
-      if (_originalRangeStart != null) {
-        final origStart = _originalRangeStart!;
-        final origEnd = _originalRangeEnd ?? origStart;
-        DateTime d = origStart;
-        while (!d.isAfter(origEnd)) {
-          if (d.isBefore(start) || d.isAfter(end)) {
-            datesToUnlog.add(d);
-          }
-          d = DateTime(d.year, d.month, d.day + 1);
+    // 1. Clean up days that were in the original range but are NOT in the new range
+    final Set<DateTime> datesToUnlog = {};
+    if (period.origStart != null) {
+      final origStart = period.origStart!;
+      final origEnd = period.origEnd ?? origStart;
+      DateTime d = origStart;
+      while (!d.isAfter(origEnd)) {
+        if (d.isBefore(start) || d.isAfter(end)) {
+          datesToUnlog.add(d);
         }
-      }
-
-      for (final unlogDate in datesToUnlog) {
-        final existing = widget.storage!.getLogForDate(unlogDate);
-        if (existing != null) {
-          final hasOtherData = existing.notes.isNotEmpty ||
-              existing.symptoms.isNotEmpty ||
-              existing.customSymptoms.isNotEmpty ||
-              existing.basalBodyTemperature != null ||
-              existing.intercourseProtected != null ||
-              existing.dischargeAmount != null ||
-              existing.dischargeColour != null;
-
-          if (hasOtherData) {
-            await widget.storage!.saveLog(existing.copyWith(
-              periodStarted: false,
-              periodEnded: false,
-              bleedingFlowLevel: null,
-            ));
-          } else {
-            await widget.storage!.deleteLog(unlogDate);
-          }
-        }
-      }
-
-      // 2. Iterate through all days in range [start, end] and save
-      DateTime cur = start;
-      while (!cur.isAfter(end)) {
-        final isFirst = cur.isAtSameMomentAs(start);
-        final isLast = cur.isAtSameMomentAs(end);
-        final existing = widget.storage!.getLogForDate(cur);
-
-        final updatedLog = (existing != null)
-            ? existing.copyWith(
-                loggedAt: now,
-                periodStarted: isFirst,
-                periodEnded: isLast,
-                bleedingFlowLevel: existing.bleedingFlowLevel ?? 'Medium',
-              )
-            : DayLog(
-                date: cur,
-                loggedAt: now,
-                periodStarted: isFirst,
-                periodEnded: isLast,
-                bleedingFlowLevel: 'Medium',
-              );
-
-        await widget.storage!.saveLog(updatedLog);
-        cur = DateTime(cur.year, cur.month, cur.day + 1);
+        d = DateTime(d.year, d.month, d.day + 1);
       }
     }
 
+    for (final unlogDate in datesToUnlog) {
+      final existing = widget.storage!.getLogForDate(unlogDate);
+      if (existing != null) {
+        final hasOtherData = existing.notes.isNotEmpty ||
+            existing.symptoms.isNotEmpty ||
+            existing.customSymptoms.isNotEmpty ||
+            existing.basalBodyTemperature != null ||
+            existing.intercourseProtected != null ||
+            existing.dischargeAmount != null ||
+            existing.dischargeColour != null;
+
+        if (hasOtherData) {
+          await widget.storage!.saveLog(existing.copyWith(
+            periodStarted: false,
+            periodEnded: false,
+            bleedingFlowLevel: null,
+          ));
+        } else {
+          await widget.storage!.deleteLog(unlogDate);
+        }
+      }
+    }
+
+    // 2. Iterate through all days in range [start, end] and save
+    DateTime cur = start;
+    while (!cur.isAfter(end)) {
+      final isFirst = cur.isAtSameMomentAs(start);
+      final isLast = cur.isAtSameMomentAs(end);
+      final existing = widget.storage!.getLogForDate(cur);
+
+      final updatedLog = (existing != null)
+          ? existing.copyWith(
+              loggedAt: now,
+              periodStarted: isFirst,
+              periodEnded: isLast,
+              bleedingFlowLevel: existing.bleedingFlowLevel ?? 'Medium',
+            )
+          : DayLog(
+              date: cur,
+              loggedAt: now,
+              periodStarted: isFirst,
+              periodEnded: isLast,
+              bleedingFlowLevel: 'Medium',
+            );
+
+      await widget.storage!.saveLog(updatedLog);
+      cur = DateTime(cur.year, cur.month, cur.day + 1);
+    }
+  }
+
+  Future<void> _saveSelectedPeriod() async {
+    final periods = _allPeriods();
+    if (periods.isEmpty) return;
+    setState(() => _isSaving = true);
+
+    if (widget.storage != null && !widget.returnRangeOnly) {
+      for (final p in periods) {
+        await _savePeriod(p);
+      }
+    }
+
+    final last = periods.last;
     if (mounted) {
       setState(() => _isSaving = false);
       if (Navigator.of(context).canPop()) {
-        Navigator.of(context).pop(DateTimeRange(start: start, end: end));
+        Navigator.of(context).pop(DateTimeRange(start: last.start, end: last.effEnd));
       }
     }
   }
@@ -408,13 +476,16 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
 
                   // Calendar Grid
                   _buildCalendarGrid(),
-                  const SizedBox(height: 16),
-
-                  // Selection Info / Instructions
-                  _buildSelectionSummary(),
+                  const SizedBox(height: 8),
                 ],
               ),
             ),
+          ),
+
+          // Selected periods (stacked, scrollable)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+            child: _buildSelectionSummary(),
           ),
 
           // Bottom Action Bar
@@ -428,7 +499,7 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
               top: false,
               child: CircaButton(
                 label: _isSaving ? "Saving..." : (widget.actionLabel ?? "Save Period"),
-                onPressed: (_rangeStart != null && !_isSaving) ? _saveSelectedPeriod : null,
+                onPressed: (_allPeriods().isNotEmpty && !_isSaving) ? _saveSelectedPeriod : null,
               ),
             ),
           ),
@@ -438,7 +509,8 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
   }
 
   Widget _buildSelectionSummary() {
-    if (_rangeStart == null) {
+    final periods = _allPeriods();
+    if (periods.isEmpty) {
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.all(12),
@@ -455,35 +527,53 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
       );
     }
 
-    final startStr = DateFormat("MMM d").format(_rangeStart!);
-    final end = _rangeEnd ?? _rangeStart!;
-    final endStr = DateFormat("MMM d").format(end);
-    final days = CycleMath.daysBetween(_rangeStart!, end) + 1;
-    final rangeText = _rangeEnd == null || _rangeStart!.isAtSameMomentAs(_rangeEnd!)
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 150),
+      child: ListView.separated(
+        shrinkWrap: true,
+        padding: EdgeInsets.zero,
+        itemCount: periods.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 8),
+        itemBuilder: (_, i) => _buildPeriodCard(periods[i]),
+      ),
+    );
+  }
+
+  Widget _buildPeriodCard(_PeriodEntry p) {
+    final startStr = DateFormat("MMM d").format(p.start);
+    final endStr = DateFormat("MMM d").format(p.effEnd);
+    final days = CycleMath.daysBetween(p.start, p.effEnd) + 1;
+    final rangeText = p.end == null || p.start.isAtSameMomentAs(p.end!)
         ? "$startStr (1 day)"
         : "$startStr – $endStr ($days days)";
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
       decoration: BoxDecoration(
         color: CircaColors.accentSoft,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: CircaColors.accentDeep, width: 1.2),
+        border: Border.all(color: CircaColors.accentDeep, width: p.isActive ? 1.6 : 1.0),
       ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.check_circle_outline, size: 18, color: CircaColors.accentDeep),
-          const SizedBox(width: 8),
-          Text(
-            "Selected: $rangeText",
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: CircaColors.accentDeep,
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.close, size: 18, color: CircaColors.accentDeep),
+            tooltip: "Remove period",
+            onPressed: () => _removePeriod(p),
+          ),
+          Expanded(
+            child: Text(
+              rangeText,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: CircaColors.accentDeep,
+              ),
             ),
           ),
+          const SizedBox(width: 12),
         ],
       ),
     );
@@ -497,6 +587,7 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
     final now = AppClock.now();
     final today = DateTime(now.year, now.month, now.day);
     final allLogs = widget.storage?.getAllLogs() ?? [];
+    final periods = _allPeriods();
 
     // Predicted fertile window (projected from the most recent period start)
     // Only shown if the user opted in to fertility tracking during onboarding.
@@ -553,13 +644,12 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
             final isToday = date.isAtSameMomentAs(today);
             final isRecorded = CycleMath.isRecordedPeriodDay(date, allLogs);
 
-            final isStart = _rangeStart != null && date.isAtSameMomentAs(_rangeStart!);
-            final hasEnd = _rangeEnd != null && !_rangeEnd!.isAtSameMomentAs(_rangeStart!);
-            final isEnd = _rangeEnd != null && date.isAtSameMomentAs(_rangeEnd!);
-            final isInRange = _rangeStart != null &&
-                _rangeEnd != null &&
-                (date.isAfter(_rangeStart!) || date.isAtSameMomentAs(_rangeStart!)) &&
-                (date.isBefore(_rangeEnd!) || date.isAtSameMomentAs(_rangeEnd!));
+            final match = periods.where((p) => p.contains(date));
+            final period = match.isEmpty ? null : match.first;
+            final isStart = period != null && date.isAtSameMomentAs(period.start);
+            final hasEnd = period != null && period.end != null && !period.end!.isAtSameMomentAs(period.start);
+            final isEnd = period != null && period.end != null && date.isAtSameMomentAs(period.end!);
+            final isInRange = period != null && period.end != null;
 
             final colIndex = index % 7;
 
@@ -610,6 +700,7 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
             );
           },
         ),
+        if (periods.isEmpty) ...[
         const SizedBox(height: 8),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -645,6 +736,7 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
             ],
           ],
         ),
+        ],
       ],
     );
   }
