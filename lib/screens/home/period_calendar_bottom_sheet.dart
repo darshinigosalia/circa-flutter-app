@@ -498,6 +498,19 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
     final today = DateTime(now.year, now.month, now.day);
     final allLogs = widget.storage?.getAllLogs() ?? [];
 
+    // Predicted fertile window (projected from the most recent period start)
+    // Only shown if the user opted in to fertility tracking during onboarding.
+    final showFertility = widget.storage?.profile?.showFertility ?? false;
+    final fertileLmp = showFertility
+        ? (widget.storage?.mostRecentPeriodStart ?? widget.storage?.profile?.lastPeriod)
+        : null;
+    final fertileCycleLength = widget.storage?.profile?.cycleLengthInDays ?? 28;
+    final fertileOvDay = CycleMath.getOvulationDay(fertileCycleLength);
+    bool isFertileDay(DateTime d) =>
+        fertileLmp != null &&
+        !d.isBefore(DateTime(fertileLmp.year, fertileLmp.month, fertileLmp.day)) &&
+        CycleMath.isFertileWindow(d, fertileLmp, fertileCycleLength);
+
     return Column(
       children: [
         // Weekdays Header
@@ -550,12 +563,30 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
 
             final colIndex = index % 7;
 
+            final isFertile = !isInRange && !isStart && !isEnd && isFertileDay(date);
+            final prevFertile = isFertileDay(date.subtract(const Duration(days: 1)));
+            final nextFertile = isFertileDay(date.add(const Duration(days: 1)));
+
             return GestureDetector(
               onTap: () => handleDateTap(date),
               behavior: HitTestBehavior.opaque,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
+                  // Predicted fertile window band (sage)
+                  if (isFertile)
+                    Container(
+                      width: double.infinity,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: CircaColors.accent.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.horizontal(
+                          left: (!prevFertile || colIndex == 0) ? const Radius.circular(18) : Radius.zero,
+                          right: (!nextFertile || colIndex == 6) ? const Radius.circular(18) : Radius.zero,
+                        ),
+                      ),
+                    ),
+
                   // Connected background for in-range dates
                   if (isInRange)
                     _buildConnectedRangeBackground(
@@ -578,6 +609,41 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
               ),
             );
           },
+        ),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 12,
+              height: 12,
+              decoration: const BoxDecoration(
+                color: CircaColors.clay,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 6),
+            const Text(
+              "Period",
+              style: TextStyle(fontSize: 12, color: CircaColors.muted),
+            ),
+            if (fertileLmp != null) ...[
+              const SizedBox(width: 16),
+              Container(
+                width: 14,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: CircaColors.accent.withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(5),
+                ),
+              ),
+              const SizedBox(width: 6),
+              const Text(
+                "Fertile window (predicted)",
+                style: TextStyle(fontSize: 12, color: CircaColors.muted),
+              ),
+            ],
+          ],
         ),
       ],
     );

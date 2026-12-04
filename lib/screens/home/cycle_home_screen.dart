@@ -356,7 +356,14 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
                         ],
                       ),
                       const SizedBox(height: 10),
-                      _buildHorizontalDateSlider(allLogs, today),
+                      _buildHorizontalDateSlider(
+                        allLogs,
+                        today,
+                        (d) =>
+                            (widget.storage.profile?.showFertility ?? false) &&
+                            !d.isBefore(DateTime(lmp.year, lmp.month, lmp.day)) &&
+                            CycleMath.isFertileWindow(d, lmp, cycleLengthInDays),
+                      ),
                       const SizedBox(height: 24),
 
                       // Header: Phase Information
@@ -542,7 +549,11 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
     );
   }
 
-  Widget _buildHorizontalDateSlider(List<DayLog> allLogs, DateTime today) {
+  Widget _buildHorizontalDateSlider(
+    List<DayLog> allLogs,
+    DateTime today,
+    bool Function(DateTime) isFertileDay,
+  ) {
     return SizedBox(
       height: 66,
       child: ListView.builder(
@@ -561,6 +572,7 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
               date.month == today.month &&
               date.day == today.day;
           final isRecorded = CycleMath.isRecordedPeriodDay(date, allLogs);
+          final isFertile = !isRecorded && isFertileDay(date);
           final weekdayStr = DateFormat("E").format(date).substring(0, 3).toUpperCase();
           final dayNum = date.day;
 
@@ -578,7 +590,9 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
               decoration: BoxDecoration(
                 color: isFocused
                     ? CircaColors.clay
-                    : (isRecorded ? CircaColors.clay.withValues(alpha: 0.12) : CircaColors.paper),
+                    : (isRecorded
+                        ? CircaColors.clay.withValues(alpha: 0.12)
+                        : (isFertile ? CircaColors.accent.withValues(alpha: 0.18) : CircaColors.paper)),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color: isFocused
