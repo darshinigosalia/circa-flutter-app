@@ -369,7 +369,10 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
                       // Header: Phase Information
                       Text("CYCLE DAY $dayInCycle", style: CircaColors.eyebrow),
                       const SizedBox(height: 8),
-                      Text("${phase.name} phase", style: CircaColors.title),
+                      Text(
+                        "${phase.name} phase",
+                        style: CircaColors.title.copyWith(fontSize: 30),
+                      ),
                       const SizedBox(height: 6),
                       Text(phase.note, style: CircaColors.helpText),
                       const SizedBox(height: 24),
