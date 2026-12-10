@@ -124,8 +124,13 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
     _displayMonth = DateTime(now.year, now.month, 1);
 
     if (widget.initialRangeStart != null) {
-      _rangeStart = widget.initialRangeStart;
-      _rangeEnd = widget.initialRangeEnd;
+      final s = widget.initialRangeStart!;
+      _rangeStart = DateTime(s.year, s.month, s.day);
+      if (widget.initialRangeEnd != null) {
+        final e = widget.initialRangeEnd!;
+        final normEnd = DateTime(e.year, e.month, e.day);
+        _rangeEnd = normEnd.isAtSameMomentAs(_rangeStart!) ? null : normEnd;
+      }
       _originalRangeStart = _rangeStart;
       _originalRangeEnd = _rangeEnd;
     }
@@ -270,28 +275,15 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
       final end = _rangeEnd!;
 
       if (date.isAtSameMomentAs(start)) {
-        // Scenario E (Shift Start): Tapping exact rangeStart deselects it, shifting start to X+1
-        final nextDay = start.add(const Duration(days: 1));
+        // Tapping exact rangeStart unselects the range, leaving only end
         setState(() {
-          if (nextDay.isAfter(end)) {
-            _rangeStart = null;
-            _rangeEnd = null;
-          } else if (nextDay.isAtSameMomentAs(end)) {
-            _rangeStart = nextDay;
-            _rangeEnd = null;
-          } else {
-            _rangeStart = nextDay;
-          }
+          _rangeStart = end;
+          _rangeEnd = null;
         });
       } else if (date.isAtSameMomentAs(end)) {
-        // Tapping exact end shifts end back by 1 day
-        final prevDay = end.subtract(const Duration(days: 1));
+        // Tapping exact rangeEnd unselects the range, leaving only start
         setState(() {
-          if (prevDay.isBefore(start) || prevDay.isAtSameMomentAs(start)) {
-            _rangeEnd = null;
-          } else {
-            _rangeEnd = prevDay;
-          }
+          _rangeEnd = null;
         });
       } else if (date.isBefore(start)) {
         // Scenario C (Expand Left): Tap Date W (where W < X) -> rangeStart = W

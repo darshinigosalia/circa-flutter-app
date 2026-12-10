@@ -9,6 +9,8 @@ import 'package:circa_app/models/cycle_type.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:circa_app/utils/cycle_extractor.dart';
 import 'package:circa_app/screens/common/components.dart';
+import 'package:circa_app/screens/onboarding/date_entry_screen.dart';
+import 'package:circa_app/models/onboarding_data.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -181,7 +183,7 @@ void main() {
     expect(find.textContaining('Aug 5 – Aug 10 (6 days)'), findsOneWidget);
   });
 
-  testWidgets('Elastic Range Picker: Scenario E (Shift Start) shifts start date right', (WidgetTester tester) async {
+  testWidgets('Elastic Range Picker: Scenario E tapping start or end unselects entire range leaving the other endpoint', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(800, 1200);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() => tester.view.resetPhysicalSize());
@@ -190,29 +192,46 @@ void main() {
       home: Scaffold(
         body: PeriodCalendarBottomSheet(
           storage: storage,
-          initialFocusedDate: DateTime(2026, 8, 1),
+          initialFocusedDate: DateTime(2026, 12, 1),
         ),
       ),
     ));
     await tester.pumpAndSettle();
 
-    // Select range [5, 10]
-    await tester.tap(find.text('5'));
+    // Select range [2, 8]
+    await tester.tap(find.text('2'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('10'));
+    await tester.tap(find.text('8'));
     await tester.pumpAndSettle();
+    expect(find.textContaining('Dec 2 – Dec 8 (7 days)'), findsOneWidget);
 
-    expect(find.textContaining('Aug 5 – Aug 10 (6 days)'), findsOneWidget);
-
-    // Tap Day 5 (exact start) -> shifts start to Day 6
-    await tester.tap(find.text('5'));
+    // Tap Day 8 (exact end) -> unselects entire range, leaving only Dec 2
+    await tester.tap(find.text('8'));
     await tester.pumpAndSettle();
+    expect(find.textContaining('Dec 2 (1 day)'), findsOneWidget);
 
-    expect(find.textContaining('Aug 6 – Aug 10 (5 days)'), findsOneWidget);
-
-    // Single day: Tap Day 20, then tap Day 20 again -> deselects
-    await tester.tap(find.text('20'));
+    // Re-select range [2, 8], then tap Day 2 (exact start) -> unselects entire range, leaving only Dec 8
+    await tester.tap(find.text('8'));
     await tester.pumpAndSettle();
+    expect(find.textContaining('Dec 2 – Dec 8 (7 days)'), findsOneWidget);
+
+    await tester.tap(find.text('2'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Dec 8 (1 day)'), findsOneWidget);
+
+    // Tapping a date before Dec 8 (Dec 4) selects [4, 8]
+    await tester.tap(find.text('4'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Dec 4 – Dec 8 (5 days)'), findsOneWidget);
+
+    // Reset back to only Dec 8, then tapping a date after Dec 8 (Dec 12) selects [8, 12]
+    await tester.tap(find.text('4'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Dec 8 (1 day)'), findsOneWidget);
+
+    await tester.tap(find.text('12'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Dec 8 – Dec 12 (5 days)'), findsOneWidget);
   });
 
   testWidgets('Saving period range writes DayLogs into StorageService', (WidgetTester tester) async {
@@ -392,6 +411,65 @@ void main() {
     expect(cycles.length, 2);
     expect(cycles[0].startDate, DateTime(2026, 9, 1));
     expect(cycles[1].startDate, DateTime(2026, 8, 10));
+  });
+
+  testWidgets('Tapping an already-selected initialRangeStart date (even with non-midnight time) deselects it', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: PeriodCalendarBottomSheet(
+          storage: storage,
+          initialFocusedDate: DateTime(2026, 8, 10, 14, 30),
+          initialRangeStart: DateTime(2026, 8, 10, 14, 30),
+          returnRangeOnly: true,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Aug 10 (1 day)'), findsOneWidget);
+
+    await tester.tap(find.text('10'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tap dates to select your period start and end dates.'), findsOneWidget);
+  });
+
+  testWidgets('DateEntryScreen displays updated subtitle and calendar deselects selected date', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    await tester.pumpWidget(MaterialApp(
+      home: DateEntryScreen(
+        data: OnboardingData(
+          lastPeriod: DateTime(2026, 8, 12, 9, 15),
+          periodLengthInDays: 1,
+        ),
+        storage: storage,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Select the start and end date of your last period; your best guess is also okay'),
+      findsOneWidget,
+    );
+
+    // Open calendar bottom sheet
+    await tester.tap(find.text('LAST PERIOD'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Aug 12 (1 day)'), findsOneWidget);
+
+    // Tapping the already-selected date deselects it
+    await tester.tap(find.text('12'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tap dates to select your period start and end dates.'), findsOneWidget);
   });
 }
 

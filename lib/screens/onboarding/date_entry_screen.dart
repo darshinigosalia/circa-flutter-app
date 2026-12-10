@@ -82,7 +82,7 @@ class _DateEntryScreenState extends State<DateEntryScreen> {
               Text("When was your last period?", style: CircaColors.title),
               const SizedBox(height: 12),
               Text(
-                "Select the start and end date of your period; your best guess is fine.",
+                "Select the start and end date of your last period; your best guess is also okay",
                 style: CircaColors.helpText,
               ),
               const SizedBox(height: 32),
