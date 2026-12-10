@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../theme/colors.dart';
 import '../common/components.dart';
@@ -36,10 +35,8 @@ class IntroScreen extends StatefulWidget {
 class _IntroScreenState extends State<IntroScreen> with TickerProviderStateMixin {
   int _currentPage = 0;
   bool _animationCompleted = false;
-  Timer? _autoAdvanceTimer;
 
-  static const int _pageDelayMs = 1000;
-  static const int _sentenceAnimDurationMs = 600;
+  static const int _sentenceAnimDurationMs = 1200;
 
   static const List<IntroPage> _pages = [
     IntroPage(sentences: [
@@ -84,7 +81,6 @@ class _IntroScreenState extends State<IntroScreen> with TickerProviderStateMixin
   }
 
   void _setupAnimationsForPage() {
-    _autoAdvanceTimer?.cancel();
     if (mounted) {
       _controller?.dispose();
     }
@@ -154,20 +150,10 @@ class _IntroScreenState extends State<IntroScreen> with TickerProviderStateMixin
     setState(() {
       _animationCompleted = true;
     });
-
-    if (_currentPage < _pages.length - 1) {
-      _autoAdvanceTimer = Timer(const Duration(milliseconds: _pageDelayMs), () {
-        if (mounted && _animationCompleted && _currentPage < _pages.length - 1) {
-          _goToPage(_currentPage + 1);
-        }
-      });
-    }
   }
 
   void _goToPage(int pageIndex) {
     if (pageIndex < 0 || pageIndex >= _pages.length) return;
-
-    _autoAdvanceTimer?.cancel();
 
     setState(() {
       _currentPage = pageIndex;
@@ -199,7 +185,6 @@ class _IntroScreenState extends State<IntroScreen> with TickerProviderStateMixin
   }
 
   void _skipIntro() {
-    _autoAdvanceTimer?.cancel();
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (_) => TrackForkScreen(data: OnboardingData(), storage: widget.storage)),
     );
@@ -207,7 +192,6 @@ class _IntroScreenState extends State<IntroScreen> with TickerProviderStateMixin
 
   @override
   void dispose() {
-    _autoAdvanceTimer?.cancel();
     _controller?.dispose();
     super.dispose();
   }
