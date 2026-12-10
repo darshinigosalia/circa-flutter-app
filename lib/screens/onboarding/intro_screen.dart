@@ -25,8 +25,13 @@ class IntroPage {
 
 class IntroScreen extends StatefulWidget {
   final StorageService? storage;
+  final bool startAtLastPage;
 
-  const IntroScreen({super.key, this.storage});
+  const IntroScreen({
+    super.key,
+    this.storage,
+    this.startAtLastPage = false,
+  });
 
   @override
   State<IntroScreen> createState() => _IntroScreenState();
@@ -77,6 +82,9 @@ class _IntroScreenState extends State<IntroScreen> with TickerProviderStateMixin
   @override
   void initState() {
     super.initState();
+    if (widget.startAtLastPage) {
+      _currentPage = _pages.length - 1;
+    }
     _setupAnimationsForPage();
   }
 

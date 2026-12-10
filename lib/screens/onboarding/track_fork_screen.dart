@@ -5,6 +5,7 @@ import '../../models/cycle_type.dart';
 import '../../services/storage_service.dart';
 import '../common/components.dart';
 import 'date_entry_screen.dart';
+import 'intro_screen.dart';
 import 'pregnancy_question_screen.dart';
 
 class TrackForkScreen extends StatelessWidget {
@@ -19,7 +20,23 @@ class TrackForkScreen extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        leading: const BackButton(color: CircaColors.ink),
+        leading: BackButton(
+          color: CircaColors.ink,
+          onPressed: () {
+            if (Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+            } else {
+              Navigator.of(context).pushReplacement(
+                MaterialPageRoute(
+                  builder: (_) => IntroScreen(
+                    storage: storage,
+                    startAtLastPage: true,
+                  ),
+                ),
+              );
+            }
+          },
+        ),
       ),
       body: SafeArea(
         child: Padding(
