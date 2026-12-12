@@ -8,6 +8,7 @@ class CircaColors {
   static const Color muted = Color(0xFF8C8C85);
   static const Color line = Color(0xFFDCDBD4);
   static const Color accent = Color(0xFF5B7C6F);
+  static const Color brandSage = Color(0xFF3B5247);
   static const Color accentDeep = Color(0xFF37534A);
   static const Color accentSoft = Color(0xFFE7ECE8);
   static const Color clay = Color(0xFF8A5A3C);

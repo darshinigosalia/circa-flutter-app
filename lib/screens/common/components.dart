@@ -168,37 +168,75 @@ class _CircaChoiceCardState extends State<CircaChoiceCard> {
   }
 }
 
-class CircaLogo extends StatelessWidget {
+class CircaLogo extends StatefulWidget {
   final double size;
   final double angle;
+  final Color? color;
 
-  const CircaLogo({super.key, this.size = 22, this.angle = 0});
+  const CircaLogo({super.key, this.size = 22, this.angle = 0, this.color});
+
+  @override
+  State<CircaLogo> createState() => _CircaLogoState();
+}
+
+class _CircaLogoState extends State<CircaLogo> {
+  late double _cumulativeAngle;
+
+  @override
+  void initState() {
+    super.initState();
+    _cumulativeAngle = widget.angle;
+  }
+
+  @override
+  void didUpdateWidget(covariant CircaLogo oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.angle != oldWidget.angle) {
+      final targetMod = ((widget.angle % 360) + 360) % 360;
+      final currentMod = ((_cumulativeAngle % 360) + 360) % 360;
+      double delta = targetMod - currentMod;
+      if (delta > 180) delta -= 360;
+      if (delta < -180) delta += 360;
+      _cumulativeAngle += delta;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Transform.rotate(
-      angle: angle * 3.141592653589793 / 180,
-      child: CustomPaint(
-        size: Size(size, size),
-        painter: _CircaLogoPainter(),
+    return AnimatedRotation(
+      turns: _cumulativeAngle / 360.0,
+      duration: const Duration(milliseconds: 450),
+      curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+      alignment: Alignment.center,
+      child: SizedBox(
+        width: widget.size,
+        height: widget.size,
+        child: CustomPaint(
+          size: Size(widget.size, widget.size),
+          painter: _CircaLogoPainter(color: widget.color),
+        ),
       ),
     );
   }
 }
 
 class _CircaLogoPainter extends CustomPainter {
+  final Color? color;
+
+  const _CircaLogoPainter({this.color});
+
   @override
   void paint(Canvas canvas, Size size) {
     final scale = size.width / 100.0;
     
     final arcPaint = Paint()
-      ..color = CircaColors.ink
+      ..color = color ?? CircaColors.ink
       ..style = PaintingStyle.stroke
       ..strokeWidth = 11.0 * scale
       ..strokeCap = StrokeCap.round;
 
     final dotPaint = Paint()
-      ..color = CircaColors.accent
+      ..color = color ?? CircaColors.accent
       ..style = PaintingStyle.fill;
 
     // Draw arc: radius 32, center 50,50, from roughly 40 degrees (top right) to -40 degrees (bottom right) via the left side
@@ -216,7 +254,8 @@ class _CircaLogoPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _CircaLogoPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class CircaCard extends StatelessWidget {

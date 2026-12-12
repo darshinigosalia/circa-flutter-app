@@ -68,8 +68,22 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    // Verify App Bar contains Today and Calendar icon
-    expect(find.text('Today'), findsWidgets);
+    // Verify App Bar contains circa wordmark, cycle-rotated brand mark, and Calendar icon
+    final circaFinder = find.text('circa');
+    expect(circaFinder, findsOneWidget);
+    final circaText = tester.widget<Text>(circaFinder);
+    expect(circaText.style?.color, const Color(0xFF3B5247));
+    expect(circaText.style?.fontSize, 19);
+    expect(circaText.style?.height, 1.1);
+    expect(circaText.style?.fontWeight, FontWeight.w600);
+    expect(circaText.style?.letterSpacing, -0.19);
+    expect(find.text('Today'), findsNothing);
+
+    final logo = tester.widget<CircaLogo>(find.byType(CircaLogo));
+    expect(logo.size, 20);
+    // Test starts with lastPeriod Aug 1 and AppClock is Aug 15 -> Cycle Day 15 of 28 -> 180 deg
+    expect(logo.angle, closeTo(((15 - 1) / 28) * 360, 0.01));
+    expect(logo.color, const Color(0xFF3B5247));
     expect(find.byIcon(Icons.calendar_month_outlined), findsOneWidget);
 
     // Verify upcoming Metrics cards (previous cards removed)
@@ -309,6 +323,7 @@ void main() {
     expect(find.text('NEXT PERIOD'), findsNothing);
     expect(find.text('FERTILE DAYS'), findsNothing);
     expect(find.text('CYCLE LENGTH'), findsNothing);
+    expect(tester.widget<CircaLogo>(find.byType(CircaLogo)).angle, 0.0);
 
     await tester.runAsync(() => storage.saveSetting('pausePeriodTracking', false));
     await tester.runAsync(() => storage.saveSetting('periPostmenopause', true));
@@ -322,6 +337,48 @@ void main() {
     expect(find.text('NEXT PERIOD'), findsNothing);
     expect(find.text('FERTILE DAYS'), findsNothing);
     expect(find.text('CYCLE LENGTH'), findsNothing);
+    expect(tester.widget<CircaLogo>(find.byType(CircaLogo)).angle, 0.0);
+  });
+
+  testWidgets('CircaLogo rotates along shortest-path cumulative arc across 0/360 boundary', (WidgetTester tester) async {
+    double currentAngle = (27 / 28) * 360; // Day 28 of 28 (~347.14 deg)
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CircaLogo(size: 20, angle: currentAngle),
+        ),
+      ),
+    );
+
+    AnimatedRotation rotation = tester.widget<AnimatedRotation>(find.byType(AnimatedRotation));
+    expect(rotation.duration, const Duration(milliseconds: 450));
+    expect(rotation.curve, const Cubic(0.22, 1.0, 0.36, 1.0));
+    expect(rotation.turns, closeTo(27 / 28, 0.0001));
+
+    // Advance from Day 28 (~347.14 deg) to Day 1 (0 deg) -> should advance forward to 360 deg (1.0 turns)
+    currentAngle = 0.0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CircaLogo(size: 20, angle: currentAngle),
+        ),
+      ),
+    );
+    rotation = tester.widget<AnimatedRotation>(find.byType(AnimatedRotation));
+    expect(rotation.turns, closeTo(1.0, 0.0001));
+
+    // Step backward from Day 1 (360 deg) to Day 28 (~347.14 deg) -> should step back to 27/28 turns
+    currentAngle = (27 / 28) * 360;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CircaLogo(size: 20, angle: currentAngle),
+        ),
+      ),
+    );
+    rotation = tester.widget<AnimatedRotation>(find.byType(AnimatedRotation));
+    expect(rotation.turns, closeTo(27 / 28, 0.0001));
   });
 }
 

@@ -74,6 +74,11 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
         int? nextInDays;
         double logoAngle = 0;
 
+        final isPeriPostmenopause =
+            widget.storage.getSetting('periPostmenopause', defaultValue: false) == true;
+        final isPausePeriodTracking =
+            widget.storage.getSetting('pausePeriodTracking', defaultValue: false) == true;
+
         if (profile.anchor != null) {
           final anchorDateStr = profile.anchor!['date'];
           if (anchorDateStr != null) {
@@ -86,8 +91,10 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
             final offset = ((sinceDays % interval) + interval) % interval;
             dayOf = offset + 1;
             nextInDays = interval - offset;
-            
-            logoAngle = ((dayOf - 1) / interval) * 360;
+
+            if (!isPeriPostmenopause && !isPausePeriodTracking) {
+              logoAngle = ((dayOf - 1) / interval) * 360;
+            }
           }
         }
 
@@ -464,12 +471,23 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
       ),
       title: Row(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          CircaLogo(size: 17, angle: angle),
+          CircaLogo(size: 20, angle: angle, color: CircaColors.brandSage),
           const SizedBox(width: 8),
           const Text(
-            "Today",
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: CircaColors.ink),
+            "circa",
+            textHeightBehavior: TextHeightBehavior(
+              applyHeightToFirstAscent: false,
+              applyHeightToLastDescent: false,
+            ),
+            style: TextStyle(
+              fontSize: 19,
+              height: 1.1,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -0.19,
+              color: CircaColors.brandSage,
+            ),
           ),
         ],
       ),

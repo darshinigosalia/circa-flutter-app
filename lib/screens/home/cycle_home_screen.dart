@@ -289,11 +289,13 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
         final daysToNextFertile = CycleMath.daysBetween(today, nextFertileStart);
         final nextFertileSubtitle = daysToNextFertile > 0 ? "in $daysToNextFertile days" : "$cycleLengthInDays day avg";
 
-        final logoAngle = ((dayInCycle - 1) / cycleLengthInDays) * 360;
         final isPeriPostmenopause =
             widget.storage.getSetting('periPostmenopause', defaultValue: false) == true;
         final isPausePeriodTracking =
             widget.storage.getSetting('pausePeriodTracking', defaultValue: false) == true;
+        final double logoAngle = (isPeriPostmenopause || isPausePeriodTracking)
+            ? 0.0
+            : ((dayInCycle - 1) / cycleLengthInDays) * 360;
         final String predictionsNote;
         if (isPeriPostmenopause) {
           predictionsNote =
@@ -538,15 +540,22 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
         onTap: _resetToToday,
         child: Row(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            CircaLogo(size: 17, angle: angle),
+            CircaLogo(size: 20, angle: angle, color: CircaColors.brandSage),
             const SizedBox(width: 8),
             const Text(
-              "Today",
+              "circa",
+              textHeightBehavior: TextHeightBehavior(
+                applyHeightToFirstAscent: false,
+                applyHeightToLastDescent: false,
+              ),
               style: TextStyle(
-                fontSize: 18,
+                fontSize: 19,
+                height: 1.1,
                 fontWeight: FontWeight.w600,
-                color: CircaColors.ink,
+                letterSpacing: -0.19,
+                color: CircaColors.brandSage,
               ),
             ),
           ],
