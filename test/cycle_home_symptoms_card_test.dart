@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:circa_app/screens/home/cycle_home_screen.dart';
+import 'package:circa_app/screens/track/symptoms_sub_screen.dart';
 import 'package:circa_app/services/storage_service.dart';
 import 'package:circa_app/models/onboarding_data.dart';
 import 'package:circa_app/models/user_profile.dart';
@@ -144,5 +145,69 @@ void main() {
 
     // Since screen is tall (1400px), card is 100% visible so hint should not show
     expect(find.text('You can track symptoms below'), findsNothing);
+  });
+
+  testWidgets('Toggling a symptom on without selecting severity saves it and displays only the symptom name on CycleHomeScreen', (tester) async {
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    await storageService.init();
+    final date = DateTime(2026, 9, 5);
+    DayLog? poppedLog;
+
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: ElevatedButton(
+            onPressed: () async {
+              poppedLog = await Navigator.of(context).push<DayLog>(
+                MaterialPageRoute(
+                  builder: (_) => SymptomsSubScreen(
+                    draft: DayLog(date: date, loggedAt: date),
+                  ),
+                ),
+              );
+            },
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    final nauseaTile = find.ancestor(
+      of: find.text('Nausea'),
+      matching: find.byType(ListTile),
+    );
+    await tester.scrollUntilVisible(nauseaTile, 200);
+    final nauseaSwitch = find.descendant(
+      of: nauseaTile,
+      matching: find.byType(Switch),
+    );
+    await tester.tap(nauseaSwitch);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text("Save today's log"));
+    await tester.pumpAndSettle();
+
+    expect(poppedLog, isNotNull);
+    expect(poppedLog!.symptoms.containsKey('Nausea'), isTrue);
+    expect(poppedLog!.symptoms['Nausea'], equals(''));
+
+    await storage.saveLog(poppedLog!);
+
+    await tester.pumpWidget(MaterialApp(
+      home: CycleHomeScreen(
+        data: OnboardingData(lastPeriod: DateTime(2026, 9, 1), periodLengthInDays: 4),
+        storage: storage,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('1 SYMPTOM LOGGED'), findsOneWidget);
+    expect(find.text('Nausea'), findsOneWidget);
+    expect(find.textContaining('Nausea:'), findsNothing);
   });
 }

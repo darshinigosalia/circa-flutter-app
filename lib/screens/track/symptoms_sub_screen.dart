@@ -156,10 +156,13 @@ class _SymptomsSubScreenState extends State<SymptomsSubScreen> {
                   isExpanded,
                   (v) => setState(() {
                     _symptomExpanded[name] = v;
-                    if (!v) {
-                      final newSymp = Map<String, String>.from(_log.symptoms)..remove(name);
-                      _log = _log.copyWith(symptoms: newSymp);
+                    final newSymp = Map<String, String>.from(_log.symptoms);
+                    if (v) {
+                      newSymp.putIfAbsent(name, () => '');
+                    } else {
+                      newSymp.remove(name);
                     }
+                    _log = _log.copyWith(symptoms: newSymp);
                   }),
                   val,
                   _buildChipSelector(
@@ -260,9 +263,13 @@ class _SymptomsSubScreenState extends State<SymptomsSubScreen> {
               );
               nav.pop(_log);
             },
-            backgroundColor: CircaColors.accent,
+            backgroundColor: CircaColors.accentSoft.withValues(alpha: 0.92),
             foregroundColor: CircaColors.accentDeep,
             elevation: 2,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(28),
+              side: const BorderSide(color: CircaColors.accent, width: 1.5),
+            ),
             label: Text(
               _log.date.isAtSameMomentAs(DateTime(AppClock.now().year, AppClock.now().month, AppClock.now().day))
                   ? "Save today's log"
@@ -298,7 +305,7 @@ class _SymptomsSubScreenState extends State<SymptomsSubScreen> {
                 Expanded(
                   child: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, color: CircaColors.ink)),
                 ),
-                if (echoValue != null) ...[
+                if (echoValue != null && echoValue.isNotEmpty) ...[
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
