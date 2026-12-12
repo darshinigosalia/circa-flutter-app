@@ -265,7 +265,7 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
         // --- Calculate Upcoming Metrics ---
         // 1. Next Period
         final nextPeriod = CycleMath.getNextPeriod(lmp, today, cycleLengthInDays);
-        final nextPeriodDates = "~${DateFormat("MMM d").format(nextPeriod)}";
+        final nextPeriodDates = DateFormat("MMM d").format(nextPeriod);
         final daysToNextPeriod = CycleMath.daysBetween(today, nextPeriod);
         final nextPeriodCountdown = daysToNextPeriod == 0 ? "Today" : "in $daysToNextPeriod days";
 
@@ -283,7 +283,9 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
 
         final nextFertileStart = fertileStartFor(nextCycleStart);
         final nextFertileEnd = fertileEndFor(nextCycleStart);
-        final nextFertileDates = "~ ${DateFormat("MMM d").format(nextFertileStart)} – ${DateFormat("MMM d").format(nextFertileEnd)}";
+        final nextFertileDates = nextFertileStart.month == nextFertileEnd.month
+            ? "${DateFormat("MMM d").format(nextFertileStart)}–${DateFormat("d").format(nextFertileEnd)}"
+            : "${DateFormat("MMM d").format(nextFertileStart)}–${DateFormat("MMM d").format(nextFertileEnd)}";
         final daysToNextFertile = CycleMath.daysBetween(today, nextFertileStart);
         final nextFertileSubtitle = daysToNextFertile > 0 ? "in $daysToNextFertile days" : "$cycleLengthInDays day avg";
 
@@ -362,50 +364,58 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
                       const SizedBox(height: 24),
 
                       // Upcoming Metrics
-                      Text("CYCLE METRICS", style: CircaColors.eyebrow),
-                      const SizedBox(height: 12),
-                      Builder(
-                        builder: (context) {
-                          final cycleLengthCard = CircaCard(
-                            title: "Cycle Length",
-                            value: "$cycleLengthInDays days",
-                            subtitle: "$periodLengthInDays day period",
-                          );
-                          return Column(
-                            children: [
-                              IntrinsicHeight(
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: [
-                                    Expanded(
-                                      child: CircaCard(
-                                        title: "Next Period",
-                                        value: nextPeriodDates,
-                                        subtitle: nextPeriodCountdown,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: widget.storage.isFertilityVisible
-                                          ? CircaCard(
-                                              title: "Next Fertile\nWindow",
-                                              value: nextFertileDates,
-                                              subtitle: nextFertileSubtitle,
-                                            )
-                                          : cycleLengthCard,
+                      if (!isPeriPostmenopause && !isPausePeriodTracking) ...[
+                        Text("CYCLE METRICS", style: CircaColors.eyebrow),
+                        const SizedBox(height: 12),
+                        Builder(
+                          builder: (context) {
+                            final showFertility = widget.storage.isFertilityVisible;
+                            const cardSpacing = 10.0;
+
+                            Widget buildMetricCard(
+                              String title,
+                              String value,
+                              String subtitle,
+                            ) {
+                              return Expanded(
+                                child: CircaCard(
+                                  title: title,
+                                  value: value,
+                                  subtitle: subtitle,
+                                ),
+                              );
+                            }
+
+                            return IntrinsicHeight(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  buildMetricCard(
+                                    "Next Period",
+                                    nextPeriodDates,
+                                    nextPeriodCountdown,
+                                  ),
+                                  if (showFertility) ...[
+                                    const SizedBox(width: cardSpacing),
+                                    buildMetricCard(
+                                      "Fertile Days",
+                                      nextFertileDates,
+                                      nextFertileSubtitle,
                                     ),
                                   ],
-                                ),
+                                  const SizedBox(width: cardSpacing),
+                                  buildMetricCard(
+                                    "Cycle Length",
+                                    "$cycleLengthInDays days",
+                                    "$periodLengthInDays day period",
+                                  ),
+                                ],
                               ),
-                              if (widget.storage.isFertilityVisible) ...[
-                                const SizedBox(height: 12),
-                                cycleLengthCard,
-                              ],
-                            ],
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 24),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 24),
+                      ],
 
                       // Refinement Note
                       Container(

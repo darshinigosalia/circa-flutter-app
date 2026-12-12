@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
+import 'package:circa_app/screens/common/components.dart';
 import 'package:circa_app/screens/home/cycle_home_screen.dart';
 import 'package:circa_app/screens/home/period_calendar_bottom_sheet.dart';
 import 'package:circa_app/screens/settings/settings_screen.dart';
@@ -75,10 +76,10 @@ void main() {
     expect(find.text('LAST PERIOD'), findsNothing);
     expect(find.text('NEXT PERIOD'), findsOneWidget);
     expect(find.text('LAST FERTILE\nWINDOW'), findsNothing);
-    expect(find.text('NEXT FERTILE\nWINDOW'), findsOneWidget);
+    expect(find.text('FERTILE DAYS'), findsOneWidget);
     expect(find.text('CYCLE LENGTH'), findsOneWidget);
     expect(find.text('28 days'), findsOneWidget);
-    expect(find.textContaining('~ '), findsOneWidget);
+    expect(find.textContaining('~'), findsNothing);
 
     // Verify SYMPTOMS section is rendered
     expect(find.text('SYMPTOMS'), findsOneWidget);
@@ -206,16 +207,47 @@ void main() {
 
     // Initially visible because showFertility is true and remindFertileWindow defaults to true
     expect(find.text('LAST FERTILE\nWINDOW'), findsNothing);
-    expect(find.text('NEXT FERTILE\nWINDOW'), findsOneWidget);
+    expect(find.text('FERTILE DAYS'), findsOneWidget);
+
+    // Verify all 3 cycle metric cards are aligned in a single horizontal row
+    final nextPeriodCard = find.ancestor(
+      of: find.text('NEXT PERIOD'),
+      matching: find.byType(CircaCard),
+    );
+    final fertileCard = find.ancestor(
+      of: find.text('FERTILE DAYS'),
+      matching: find.byType(CircaCard),
+    );
+    final cycleLengthCard = find.ancestor(
+      of: find.text('CYCLE LENGTH'),
+      matching: find.byType(CircaCard),
+    );
+    final nextPeriodTopLeft = tester.getTopLeft(nextPeriodCard);
+    final fertileTopLeft = tester.getTopLeft(fertileCard);
+    final cycleLengthTopLeft = tester.getTopLeft(cycleLengthCard);
+    expect(nextPeriodTopLeft.dy, equals(fertileTopLeft.dy));
+    expect(fertileTopLeft.dy, equals(cycleLengthTopLeft.dy));
+    expect(nextPeriodTopLeft.dx, lessThan(fertileTopLeft.dx));
+    expect(fertileTopLeft.dx, lessThan(cycleLengthTopLeft.dx));
+    expect(tester.getSize(nextPeriodCard).height, equals(tester.getSize(fertileCard).height));
+    expect(tester.getSize(fertileCard).height, equals(tester.getSize(cycleLengthCard).height));
+    expect(
+      tester.getTopLeft(find.text('NEXT PERIOD')).dy,
+      equals(tester.getTopLeft(find.text('FERTILE DAYS')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('FERTILE DAYS')).dy,
+      equals(tester.getTopLeft(find.text('CYCLE LENGTH')).dy),
+    );
 
     // Open SettingsScreen
     final navigator = tester.state<NavigatorState>(find.byType(Navigator));
     navigator.push(MaterialPageRoute(builder: (_) => SettingsScreen(storage: storage)));
     await tester.pumpAndSettle();
 
-    // Find the Home Screen Fertile Window row's Switch and toggle it off
+    // Find the Home Screen Fertile Days row's Switch and toggle it off
     final fertileRow = find.ancestor(
-      of: find.text('Fertile Window'),
+      of: find.text('Fertile Days'),
       matching: find.byType(Row),
     );
     final fertileSwitch = find.descendant(
@@ -232,7 +264,7 @@ void main() {
 
     // Fertile window cards should now be hidden
     expect(find.text('LAST FERTILE\nWINDOW'), findsNothing);
-    expect(find.text('NEXT FERTILE\nWINDOW'), findsNothing);
+    expect(find.text('FERTILE DAYS'), findsNothing);
     expect(find.text('LAST PERIOD'), findsNothing);
     expect(find.text('NEXT PERIOD'), findsOneWidget);
     expect(find.text('CYCLE LENGTH'), findsOneWidget);
@@ -261,6 +293,10 @@ void main() {
       find.text('Predictions adapt as you log. Once we have 3 cycles recorded, predictions will refine to your median cycle length.'),
       findsOneWidget,
     );
+    expect(find.text('CYCLE METRICS'), findsOneWidget);
+    expect(find.text('NEXT PERIOD'), findsOneWidget);
+    expect(find.text('FERTILE DAYS'), findsOneWidget);
+    expect(find.text('CYCLE LENGTH'), findsOneWidget);
 
     await tester.runAsync(() => storage.saveSetting('pausePeriodTracking', true));
     await tester.pump();
@@ -269,7 +305,12 @@ void main() {
       find.text('Cycle predictions are on pause. You can still log daily symptoms and notes to honor your rhythm and understand how you feel.'),
       findsOneWidget,
     );
+    expect(find.text('CYCLE METRICS'), findsNothing);
+    expect(find.text('NEXT PERIOD'), findsNothing);
+    expect(find.text('FERTILE DAYS'), findsNothing);
+    expect(find.text('CYCLE LENGTH'), findsNothing);
 
+    await tester.runAsync(() => storage.saveSetting('pausePeriodTracking', false));
     await tester.runAsync(() => storage.saveSetting('periPostmenopause', true));
     await tester.pump();
 
@@ -277,6 +318,10 @@ void main() {
       find.text('Cycle predictions are paused as your body transitions. Keep logging daily symptoms and any bleeding to understand your shifting rhythm.'),
       findsOneWidget,
     );
+    expect(find.text('CYCLE METRICS'), findsNothing);
+    expect(find.text('NEXT PERIOD'), findsNothing);
+    expect(find.text('FERTILE DAYS'), findsNothing);
+    expect(find.text('CYCLE LENGTH'), findsNothing);
   });
 }
 

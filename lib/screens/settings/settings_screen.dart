@@ -236,7 +236,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               setState(() => _remindNextPeriod = v);
               _saveSetting('remindNextPeriod', v);
             }),
-            _buildToggleRow("Fertile window", _remindFertileWindow, (v) {
+            _buildToggleRow("Fertile days", _remindFertileWindow, (v) {
               setState(() => _remindFertileWindow = v);
               _saveSetting('remindFertileWindow', v);
             }),
@@ -253,7 +253,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 32),
             Text("HOME SCREEN", style: CircaColors.eyebrow),
             const SizedBox(height: 12),
-            _buildToggleRow("Fertile Window", showFertility, (v) async {
+            _buildToggleRow("Fertile Days", showFertility, (v) async {
               if (profile != null) {
                 await widget.storage.saveProfile(profile.copyWith(showFertility: v));
                 if (mounted) setState(() {});

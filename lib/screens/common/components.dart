@@ -225,6 +225,14 @@ class CircaCard extends StatelessWidget {
   final String? subtitle;
   final Widget? trailing;
   final VoidCallback? onTap;
+  final EdgeInsetsGeometry padding;
+  final double titleFontSize;
+  final double? titleLetterSpacing;
+  final double valueFontSize;
+  final FontWeight valueFontWeight;
+  final int valueMaxLines;
+  final double subtitleFontSize;
+  final Color? subtitleColor;
 
   const CircaCard({
     super.key,
@@ -233,56 +241,77 @@ class CircaCard extends StatelessWidget {
     this.subtitle,
     this.trailing,
     this.onTap,
+    this.padding = const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+    this.titleFontSize = 11,
+    this.titleLetterSpacing = 0.4,
+    this.valueFontSize = 17,
+    this.valueFontWeight = FontWeight.w600,
+    this.valueMaxLines = 1,
+    this.subtitleFontSize = 12,
+    this.subtitleColor,
   });
 
   @override
   Widget build(BuildContext context) {
+    final titleText = Text(
+      title.toUpperCase(),
+      style: CircaColors.eyebrow.copyWith(
+        fontSize: titleFontSize,
+        letterSpacing: titleLetterSpacing,
+      ),
+      textAlign: TextAlign.center,
+      maxLines: 1,
+      softWrap: false,
+    );
+
+    final valueText = Text(
+      value,
+      style: TextStyle(
+        fontWeight: valueFontWeight,
+        fontSize: valueFontSize,
+        color: CircaColors.ink,
+      ),
+      textAlign: TextAlign.center,
+      maxLines: valueMaxLines,
+      softWrap: valueMaxLines > 1,
+      overflow: TextOverflow.ellipsis,
+    );
+
     Widget content = Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: padding,
       decoration: BoxDecoration(
         color: CircaColors.paper,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: CircaColors.line, width: 1.5),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Expanded(
-                child: Text(
-                  title.toUpperCase(),
-                  style: CircaColors.eyebrow.copyWith(fontSize: 11),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
+              Expanded(child: titleText),
               if (trailing != null) trailing!,
             ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: const TextStyle(
-              fontWeight: FontWeight.w700,
-              fontSize: 16,
-              color: CircaColors.ink,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 4),
+            child: valueText,
           ),
-          if (subtitle != null) ...[
-            const SizedBox(height: 4),
+          if (subtitle != null)
             Text(
               subtitle!,
-              style: CircaColors.helpText.copyWith(fontSize: 13),
+              style: CircaColors.helpText.copyWith(
+                fontSize: subtitleFontSize,
+                color: subtitleColor ?? const Color(0xFF6E736C),
+              ),
+              textAlign: TextAlign.center,
               maxLines: 1,
+              softWrap: false,
               overflow: TextOverflow.ellipsis,
             ),
-          ],
         ],
       ),
     );

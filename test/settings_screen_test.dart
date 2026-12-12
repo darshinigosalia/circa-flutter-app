@@ -43,13 +43,13 @@ void main() {
     // 1. REMINDERS
     expect(find.text('REMINDERS'), findsOneWidget);
     expect(find.text('Next period'), findsOneWidget);
-    expect(find.text('Fertile window'), findsOneWidget);
+    expect(find.text('Fertile days'), findsOneWidget);
     expect(find.text('Medications'), findsOneWidget);
     expect(find.text('Appointments'), findsOneWidget);
 
     // 2. HOME SCREEN
     expect(find.text('HOME SCREEN'), findsOneWidget);
-    expect(find.text('Fertile Window'), findsOneWidget);
+    expect(find.text('Fertile Days'), findsOneWidget);
     expect(find.text('Pregnancy tracking'), findsOneWidget);
     expect(find.text('Peri/Postmenopause'), findsOneWidget);
     expect(find.text('Pause period tracking'), findsOneWidget);
@@ -99,7 +99,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await toggleRow('Fertile Window');
+    await toggleRow('Fertile Days');
     expect(storage.profile?.showFertility, isFalse);
     expect(storage.isFertilityVisible, isFalse);
 
