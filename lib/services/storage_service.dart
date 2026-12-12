@@ -6,6 +6,7 @@ import '../models/user_profile.dart';
 import '../models/medication.dart';
 import '../models/appointment.dart';
 import '../utils/cycle_extractor.dart';
+import '../utils/cycle_math.dart';
 import 'package:circa_app/utils/app_clock.dart';
 
 final storageService = StorageService();
@@ -124,20 +125,17 @@ class StorageService extends ChangeNotifier {
       final newCycleLength = CycleExtractor.calculatePredictedCycleLength(allLogs);
       final newPeriodLength = CycleExtractor.calculatePredictedPeriodLength(allLogs);
 
-      final startDates = allLogs
-          .where((l) => l.periodStarted)
-          .map((l) => DateTime(l.date.year, l.date.month, l.date.day))
-          .toList()
-        ..sort();
+      final startDates = CycleMath.getPeriodStarts(allLogs);
       final latestStart = startDates.isNotEmpty ? startDates.last : null;
+      final isStartDate = CycleMath.isPeriodBleedingLog(log);
       
-      if (log.periodStarted && (_profile!.lastPeriod == null || normalizedDate.isAfter(_profile!.lastPeriod!))) {
+      if (isStartDate && latestStart != null && (_profile!.lastPeriod == null || latestStart.isAfter(_profile!.lastPeriod!))) {
         await saveProfile(_profile!.copyWith(
-          lastPeriod: normalizedDate,
+          lastPeriod: latestStart,
           cycleLengthInDays: newCycleLength,
           periodLengthInDays: newPeriodLength,
         ));
-      } else if (!log.periodStarted && _profile!.lastPeriod != null && normalizedDate.isAtSameMomentAs(_profile!.lastPeriod!)) {
+      } else if (!isStartDate && _profile!.lastPeriod != null && normalizedDate.isAtSameMomentAs(_profile!.lastPeriod!)) {
         await saveProfile(_profile!.copyWith(
           lastPeriod: latestStart,
           cycleLengthInDays: newCycleLength,
@@ -165,11 +163,7 @@ class StorageService extends ChangeNotifier {
       final allLogs = getAllLogs();
       final newCycleLength = CycleExtractor.calculatePredictedCycleLength(allLogs);
       final newPeriodLength = CycleExtractor.calculatePredictedPeriodLength(allLogs);
-      final startDates = allLogs
-          .where((l) => l.periodStarted)
-          .map((l) => DateTime(l.date.year, l.date.month, l.date.day))
-          .toList()
-        ..sort();
+      final startDates = CycleMath.getPeriodStarts(allLogs);
       final latestStart = startDates.isNotEmpty ? startDates.last : null;
 
       if (_profile!.lastPeriod != null && normalizedDate.isAtSameMomentAs(_profile!.lastPeriod!)) {

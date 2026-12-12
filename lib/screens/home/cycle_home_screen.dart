@@ -5,6 +5,7 @@ import '../../models/onboarding_data.dart';
 import '../../models/day_log.dart';
 import '../../services/storage_service.dart';
 import '../../utils/cycle_math.dart';
+import '../../utils/cycle_extractor.dart';
 import '../../utils/route_resolver.dart';
 import '../../utils/constants.dart';
 import '../common/components.dart';
@@ -255,9 +256,11 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
 
         final now = AppClock.now();
         final today = DateTime(now.year, now.month, now.day);
-        final cycleLengthInDays = widget.storage.profile?.cycleLengthInDays ?? 28;
-        final periodLengthInDays = widget.storage.profile?.periodLengthInDays ?? widget.data.periodLengthInDays ?? 4;
         final allLogs = widget.storage.getAllLogs();
+        final cycleLengthInDays = allLogs.isNotEmpty
+            ? CycleExtractor.calculatePredictedCycleLength(allLogs)
+            : (widget.storage.profile?.cycleLengthInDays ?? 28);
+        final periodLengthInDays = widget.storage.profile?.periodLengthInDays ?? widget.data.periodLengthInDays ?? 4;
 
         final activeCycleStart = CycleMath.getActiveCycleStart(
           _focusedDate,

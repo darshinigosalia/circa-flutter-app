@@ -16,24 +16,59 @@ class CycleMath {
     return bNormalized.difference(aNormalized).inDays;
   }
 
-  /// Returns the most recent logged period start date on or before [focusedDate].
-  /// Falls back to [fallbackLastPeriod] only when no `periodStarted` logs exist.
+  /// Returns true if [log] represents a period day via explicit [periodStarted]
+  /// or logged bleeding flow (`Light`, `Medium`, or `Heavy`).
+  static bool isPeriodBleedingLog(DayLog log) {
+    if (log.periodStarted) return true;
+    final level = log.bleedingFlowLevel;
+    return level == 'Light' || level == 'Medium' || level == 'Heavy';
+  }
+
+  /// Groups logged bleeding/period dates into discrete period start dates (Cycle Day 1).
+  /// - The first logged bleeding/period date is a period start.
+  /// - Any subsequent logged bleeding/period date >= 15 days after the current
+  ///   episode's start date begins a new period start; dates within 14 days
+  ///   remain part of the ongoing period.
+  static List<DateTime> getPeriodStarts(List<DayLog> allLogs) {
+    final bleedingDates = allLogs
+        .where(isPeriodBleedingLog)
+        .map((l) => DateTime(l.date.year, l.date.month, l.date.day))
+        .toSet()
+        .toList()
+      ..sort();
+
+    if (bleedingDates.isEmpty) return [];
+
+    final starts = <DateTime>[bleedingDates.first];
+    DateTime currentEpisodeStart = bleedingDates.first;
+
+    for (int i = 1; i < bleedingDates.length; i++) {
+      final date = bleedingDates[i];
+      if (daysBetween(currentEpisodeStart, date) >= 15) {
+        starts.add(date);
+        currentEpisodeStart = date;
+      }
+    }
+
+    return starts;
+  }
+
+  /// Returns the most recent detected period start date on or before [focusedDate].
+  /// Falls back to [fallbackLastPeriod] only when no bleeding/period logs exist
+  /// on or before [focusedDate].
   static DateTime? getActiveCycleStart(
     DateTime focusedDate,
     List<DayLog> allLogs, {
     DateTime? fallbackLastPeriod,
   }) {
     final normFocused = DateTime(focusedDate.year, focusedDate.month, focusedDate.day);
-    final loggedStarts = allLogs
-        .where((l) => l.periodStarted)
-        .map((l) => DateTime(l.date.year, l.date.month, l.date.day))
-        .toSet()
-        .toList()
-      ..sort();
+    final loggedStarts = getPeriodStarts(allLogs);
 
     if (loggedStarts.isNotEmpty) {
       final onOrBefore = loggedStarts.where((d) => !d.isAfter(normFocused)).toList();
-      return onOrBefore.isNotEmpty ? onOrBefore.last : null;
+      if (onOrBefore.isNotEmpty) {
+        return onOrBefore.last;
+      }
     }
 
     if (fallbackLastPeriod != null) {

@@ -389,6 +389,7 @@ void main() {
     // Dec 3, 2026 is 124 days after Aug 1, 2026 (4 * 28 = 112? No: Aug 1 + 4*28 = Nov 21;
     // let's set Nov 5 as lastPeriod so Dec 3 is exact 28-day boundary -> Cycle Day 29).
     await tester.runAsync(() async {
+      await storage.clearAllData();
       await storage.saveProfile(UserProfile(
         cycleType: CycleType.periods,
         cycleLengthInDays: 28,
@@ -428,6 +429,54 @@ void main() {
 
     final logo = tester.widget<CircaLogo>(find.byType(CircaLogo));
     expect(logo.angle, closeTo(((29 - 1) / 28) * 360, 0.01));
+  });
+
+  testWidgets('Logging Bleeding: Medium 65 days after previous period resets to Cycle Day 1, 0deg logo, and projects Next Period forward', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    await tester.runAsync(() async {
+      await storage.clearAllData();
+      await storage.saveProfile(UserProfile(
+        cycleType: CycleType.periods,
+        cycleLengthInDays: 28,
+        periodLengthInDays: 4,
+        lastPeriod: DateTime(2026, 11, 5),
+        showFertility: true,
+      ));
+      await storage.saveLog(DayLog(
+        date: DateTime(2026, 11, 5),
+        loggedAt: DateTime(2026, 11, 5),
+        periodStarted: true,
+      ));
+      // User logs Bleeding: Medium on Jan 9, 2027 (65 days after Nov 5, 2026) via Symptoms screen
+      await storage.saveLog(DayLog(
+        date: DateTime(2027, 1, 9),
+        loggedAt: DateTime(2027, 1, 9),
+        bleedingFlowLevel: 'Medium',
+      ));
+    });
+
+    AppClock.setFixedTime(DateTime(2027, 1, 9));
+
+    await tester.pumpWidget(MaterialApp(
+      home: CycleHomeScreen(
+        data: OnboardingData(lastPeriod: DateTime(2026, 11, 5), periodLengthInDays: 4),
+        storage: storage,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('CYCLE DAY 1'), findsOneWidget);
+    expect(find.text('CYCLE DAY 66'), findsNothing);
+    expect(find.text('Menstrual phase'), findsOneWidget);
+    expect(find.text('28 days'), findsOneWidget);
+    expect(find.text('Feb 6'), findsOneWidget);
+    expect(find.text('in 28 days'), findsOneWidget);
+
+    final logo = tester.widget<CircaLogo>(find.byType(CircaLogo));
+    expect(logo.angle, closeTo(0.0, 0.01));
   });
 }
 

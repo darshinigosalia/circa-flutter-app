@@ -35,18 +35,19 @@ class CycleExtractor {
     // allLogs must be sorted chronologically
     final sorted = List<DayLog>.from(allLogs)..sort((a, b) => a.date.compareTo(b.date));
     
-    // Find all start logs
-    final startLogs = sorted.where((l) => l.periodStarted).toList();
-    if (startLogs.isEmpty) return [];
+    // Find all period start dates (explicit periodStarted or bleeding >= 15 days apart)
+    final startDates = CycleMath.getPeriodStarts(sorted);
+    if (startDates.isEmpty) return [];
 
     List<CycleData> cycles = [];
     
-    for (int i = 0; i < startLogs.length; i++) {
-      final startLog = startLogs[i];
-      final startDate = DateTime(startLog.date.year, startLog.date.month, startLog.date.day);
-      final nextStartDate = (i + 1 < startLogs.length)
-          ? DateTime(startLogs[i + 1].date.year, startLogs[i + 1].date.month, startLogs[i + 1].date.day)
-          : null;
+    for (int i = 0; i < startDates.length; i++) {
+      final startDate = startDates[i];
+      final startLog = sorted.where((l) {
+        final d = DateTime(l.date.year, l.date.month, l.date.day);
+        return d.isAtSameMomentAs(startDate);
+      }).firstOrNull;
+      final nextStartDate = (i + 1 < startDates.length) ? startDates[i + 1] : null;
 
       // Cycle end date (day before next start) and cycle length
       final DateTime? cycleEndDate = nextStartDate?.subtract(const Duration(days: 1));
@@ -80,8 +81,8 @@ class CycleExtractor {
         periodEndDate: periodEndDate,
         periodLength: periodLength,
         bleedingDays: _countBleedingDays(startDate, periodEndDate, cycleLogs),
-        anomalous: startLog.anomalousCycle,
-        anomalousReason: startLog.anomalousReason,
+        anomalous: startLog?.anomalousCycle ?? false,
+        anomalousReason: startLog?.anomalousReason,
         logs: cycleLogs,
       ));
     }
@@ -121,21 +122,29 @@ class CycleExtractor {
   /// - < 3 cycles logged: returns 28 (default)
   /// - >= 3 cycles logged: returns Median of consecutive period_start gaps
   static int calculatePredictedCycleLength(List<DayLog> allLogs) {
-    final startLogs = allLogs.where((l) => l.periodStarted).toList()
-      ..sort((a, b) => a.date.compareTo(b.date));
+    final startDates = CycleMath.getPeriodStarts(allLogs);
 
     // Total cycles logged = number of period_starts (complete or not)
-    if (startLogs.length < 3) {
+    if (startDates.length < 3) {
       return normalCycleLengthDays;
     }
 
     final gaps = <int>[];
-    for (int i = 0; i < startLogs.length - 1; i++) {
-      final gap = CycleMath.daysBetween(startLogs[i].date, startLogs[i + 1].date);
+    for (int i = 0; i < startDates.length - 1; i++) {
+      final gap = CycleMath.daysBetween(startDates[i], startDates[i + 1]);
       gaps.add(gap);
     }
 
     if (gaps.isEmpty) return normalCycleLengthDays;
+
+    // Prevent outlier long gaps (> 45 days) from distorting predicted cycle length
+    // when fewer than 3 normal cycles (15–45 days) are logged.
+    final normalGaps = gaps.where((g) => g >= 15 && g <= 45).toList();
+    if (gaps.any((g) => g > 45) && normalGaps.length < 3) {
+      if (normalGaps.isEmpty) return normalCycleLengthDays;
+      return _median(normalGaps);
+    }
+
     return _median(gaps);
   }
 

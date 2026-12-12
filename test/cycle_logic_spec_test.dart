@@ -299,5 +299,39 @@ void main() {
       expect(latePhase.name, 'Luteal');
       expect(latePhase.note, 'Period expected — log when it starts.');
     });
+
+    test('getPeriodStarts groups bleeding (Light/Medium/Heavy) within 14 days and starts new cycle at >= 15 days', () {
+      final now = DateTime(2027, 1, 9);
+      final logs = [
+        DayLog(date: DateTime(2026, 11, 5), loggedAt: now, periodStarted: true, bleedingFlowLevel: 'Medium'),
+        DayLog(date: DateTime(2026, 11, 6), loggedAt: now, bleedingFlowLevel: 'Heavy'),
+        DayLog(date: DateTime(2026, 11, 19), loggedAt: now, bleedingFlowLevel: 'Light'), // 14 days after Nov 5 -> same episode
+        DayLog(date: DateTime(2026, 12, 10), loggedAt: now, bleedingFlowLevel: 'Spotting'), // Spotting does NOT start a period
+        DayLog(date: DateTime(2027, 1, 9), loggedAt: now, bleedingFlowLevel: 'Medium'), // 65 days after Nov 5 -> new Cycle Day 1
+        DayLog(date: DateTime(2027, 1, 10), loggedAt: now, bleedingFlowLevel: 'Light'), // 1 day after Jan 9 -> same episode
+      ];
+
+      final starts = CycleMath.getPeriodStarts(logs);
+      expect(starts, [DateTime(2026, 11, 5), DateTime(2027, 1, 9)]);
+
+      expect(
+        CycleMath.getActiveCycleStart(DateTime(2027, 1, 8), logs),
+        DateTime(2026, 11, 5),
+      );
+      expect(
+        CycleMath.getActiveCycleStart(DateTime(2027, 1, 9), logs),
+        DateTime(2027, 1, 9),
+      );
+      expect(
+        CycleMath.getDayInCycle(DateTime(2027, 1, 9), DateTime(2027, 1, 9), 28),
+        1,
+      );
+      expect(
+        CycleMath.getDayInCycle(DateTime(2027, 1, 9), DateTime(2027, 1, 10), 28),
+        2,
+      );
+      // Outlier 65-day gap with < 3 cycles uses default 28 days
+      expect(CycleExtractor.calculatePredictedCycleLength(logs), 28);
+    });
   });
 }
