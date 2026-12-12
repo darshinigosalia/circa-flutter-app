@@ -256,7 +256,7 @@ class CircaCard extends StatelessWidget {
                 child: Text(
                   title.toUpperCase(),
                   style: CircaColors.eyebrow.copyWith(fontSize: 11),
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),

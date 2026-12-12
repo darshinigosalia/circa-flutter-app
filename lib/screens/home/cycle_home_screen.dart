@@ -404,7 +404,7 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
                         children: [
                           Expanded(
                             child: CircaCard(
-                              title: "Last Fertile Window",
+                              title: "Last Fertile\nWindow",
                               value: lastFertileDates,
                               subtitle: lastFertileSubtitle,
                             ),
@@ -412,7 +412,7 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
                           const SizedBox(width: 12),
                           Expanded(
                             child: CircaCard(
-                              title: "Next Fertile Window",
+                              title: "Next Fertile\nWindow",
                               value: nextFertileDates,
                               subtitle: nextFertileSubtitle,
                             ),
@@ -438,6 +438,10 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
 
                       // SYMPTOMS Section
                       _buildSymptomsSection(),
+                      const SizedBox(height: 24),
+
+                      // NOTES Section
+                      _buildNotesSection(),
                       const SizedBox(height: 32),
                     ],
                   ),
@@ -730,6 +734,39 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
     if (mounted) {
       _checkSymptomsVisibilityAndTrigger();
     }
+  }
+
+  Widget _buildNotesSection() {
+    final log = widget.storage.getLogForDate(_focusedDate);
+    final hasIud = log?.contraceptionType == 'IUD';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text("NOTES", style: CircaColors.eyebrow),
+        const SizedBox(height: 12),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: hasIud ? CircaColors.apricot : CircaColors.paper,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: hasIud ? CircaColors.clay : CircaColors.line,
+              width: 1.5,
+            ),
+          ),
+          child: Text(
+            hasIud ? "IUD added" : "No notes added",
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: hasIud ? FontWeight.w600 : FontWeight.w400,
+              color: hasIud ? CircaColors.clay : CircaColors.muted,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _buildSymptomsSection() {

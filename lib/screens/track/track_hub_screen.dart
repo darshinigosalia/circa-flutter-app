@@ -215,7 +215,7 @@ class _TrackHubScreenState extends State<TrackHubScreen> {
     await widget.storage.saveLog(toSave);
     if (mounted) {
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => resolveHome(widget.storage.profile)),
+        MaterialPageRoute(builder: (_) => resolveHome(widget.storage.profile, widget.storage)),
         (route) => false,
       );
     }

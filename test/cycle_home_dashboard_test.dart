@@ -73,8 +73,8 @@ void main() {
     // Verify 2x2 Metrics Grid cards
     expect(find.text('LAST PERIOD'), findsOneWidget);
     expect(find.text('NEXT PERIOD'), findsOneWidget);
-    expect(find.text('LAST FERTILE WINDOW'), findsOneWidget);
-    expect(find.text('NEXT FERTILE WINDOW'), findsOneWidget);
+    expect(find.text('LAST FERTILE\nWINDOW'), findsOneWidget);
+    expect(find.text('NEXT FERTILE\nWINDOW'), findsOneWidget);
 
     // Verify SYMPTOMS section is rendered
     expect(find.text('SYMPTOMS'), findsOneWidget);
