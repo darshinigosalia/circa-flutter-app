@@ -60,9 +60,7 @@ class StorageService extends ChangeNotifier {
 
   UserProfile? get profile => _profile;
   DateTime? get mostRecentPeriodStart => _profile?.lastPeriod;
-  bool get isFertilityVisible =>
-      (_profile?.showFertility ?? false) &&
-      (getSetting('remindFertileWindow', defaultValue: true) == true);
+  bool get isFertilityVisible => _profile?.showFertility ?? false;
 
   Future<void> saveProfile(UserProfile profile) async {
     _profile = profile;

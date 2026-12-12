@@ -210,9 +210,9 @@ void main() {
     navigator.push(MaterialPageRoute(builder: (_) => SettingsScreen(storage: storage)));
     await tester.pumpAndSettle();
 
-    // Find the Fertile window row's Switch and toggle it off
+    // Find the Home Screen Fertile Window row's Switch and toggle it off
     final fertileRow = find.ancestor(
-      of: find.text('Fertile window'),
+      of: find.text('Fertile Window'),
       matching: find.byType(Row),
     );
     final fertileSwitch = find.descendant(

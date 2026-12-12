@@ -26,8 +26,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late bool _remindMedications;
   late bool _remindAppointments;
 
+  // Home Screen
+  late bool _periPostmenopause;
+  late bool _pausePeriodTracking;
+
   bool _appLockEnabled = false;
-  String? _discreetIconName;
 
   // Pregnancy section
   bool _isPregnantMode = false;
@@ -39,11 +42,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     _appLockEnabled = widget.storage.appLockEnabled;
-    _discreetIconName = widget.storage.discreetIconName;
     _remindNextPeriod = widget.storage.getSetting('remindNextPeriod', defaultValue: true);
     _remindFertileWindow = widget.storage.getSetting('remindFertileWindow', defaultValue: true);
     _remindMedications = widget.storage.getSetting('remindMedications', defaultValue: false);
     _remindAppointments = widget.storage.getSetting('remindAppointments', defaultValue: false);
+    _periPostmenopause = widget.storage.getSetting('periPostmenopause', defaultValue: false);
+    _pausePeriodTracking = widget.storage.getSetting('pausePeriodTracking', defaultValue: false);
   }
 
   void _saveSetting(String key, dynamic value) {
@@ -225,18 +229,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // REMINDERS
+            // 1. REMINDERS
             Text("REMINDERS", style: CircaColors.eyebrow),
             const SizedBox(height: 12),
             _buildToggleRow("Next period", _remindNextPeriod, (v) {
               setState(() => _remindNextPeriod = v);
               _saveSetting('remindNextPeriod', v);
             }),
-            if (showFertility)
-              _buildToggleRow("Fertile window", _remindFertileWindow, (v) {
-                setState(() => _remindFertileWindow = v);
-                _saveSetting('remindFertileWindow', v);
-              }),
+            _buildToggleRow("Fertile window", _remindFertileWindow, (v) {
+              setState(() => _remindFertileWindow = v);
+              _saveSetting('remindFertileWindow', v);
+            }),
             _buildToggleRow("Medications", _remindMedications, (v) {
               setState(() => _remindMedications = v);
               _saveSetting('remindMedications', v);
@@ -246,24 +249,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _saveSetting('remindAppointments', v);
             }, isLast: true),
 
-            // PRIVACY
+            // 2. HOME SCREEN
             const SizedBox(height: 32),
-            Text("PRIVACY", style: CircaColors.eyebrow),
+            Text("HOME SCREEN", style: CircaColors.eyebrow),
             const SizedBox(height: 12),
-            _buildToggleRow("App Lock / Passcode", _appLockEnabled, (v) async {
+            _buildToggleRow("Fertile Window", showFertility, (v) async {
+              if (profile != null) {
+                await widget.storage.saveProfile(profile.copyWith(showFertility: v));
+                if (mounted) setState(() {});
+              }
+            }),
+            _buildPregnancySection(profile, isAlreadyPregnant),
+            _buildToggleRow("Peri/Postmenopause", _periPostmenopause, (v) {
+              setState(() => _periPostmenopause = v);
+              _saveSetting('periPostmenopause', v);
+            }),
+            _buildToggleRow("Pause period tracking", _pausePeriodTracking, (v) {
+              setState(() => _pausePeriodTracking = v);
+              _saveSetting('pausePeriodTracking', v);
+            }, isLast: true),
+
+            // 3. PRIVACY AND DISCRETION
+            const SizedBox(height: 32),
+            Text("PRIVACY AND DISCRETION", style: CircaColors.eyebrow),
+            const SizedBox(height: 12),
+            _buildToggleRow("App lock/Passcode", _appLockEnabled, (v) async {
               setState(() => _appLockEnabled = v);
               await widget.storage.setAppLockEnabled(v);
             }),
-            const SizedBox(height: 12),
-            Text("Privacy & Discretion", style: CircaColors.eyebrow),
-            const SizedBox(height: 12),
             Material(
               color: CircaColors.paper,
-              borderRadius: BorderRadius.circular(16),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: const BorderSide(color: CircaColors.line, width: 1.5),
+              ),
               clipBehavior: Clip.antiAlias,
               child: ListTile(
                 leading: const Icon(Icons.shield_outlined, color: CircaColors.accent),
-                title: const Text("Stealth Mode Settings", style: TextStyle(fontWeight: FontWeight.w500)),
+                title: const Text(
+                  "Stealth Mode",
+                  style: TextStyle(fontWeight: FontWeight.w500, fontSize: 16, color: CircaColors.ink),
+                ),
                 trailing: const Icon(Icons.chevron_right, color: CircaColors.muted),
                 onTap: () {
                   Navigator.push(
@@ -275,72 +301,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 },
               ),
             ),
-            const SizedBox(height: 32),
-            
-            // Backup
-            Text("Data Backup", style: CircaColors.eyebrow),
-            const SizedBox(height: 12),
-            
-            Builder(
-              builder: (context) {
-                final isPostpartumOrRecovery = profile?.pregnancyOutcome == PregnancyOutcome.postpartum || profile?.pregnancyOutcome == PregnancyOutcome.recovery;
-                
-                if (isPostpartumOrRecovery) {
-                  return Column(
-                    children: [
-                      _buildActionRow("Resume cycle tracking", _resumeCycleTracking, isLast: false),
-                      _buildToggleRow("Start pregnancy tracking", _isPregnantMode, (v) {
-                        setState(() => _isPregnantMode = v);
-                      }, isLast: !_isPregnantMode),
-                      if (_isPregnantMode) _buildPregnancyForm(),
-                    ],
-                  );
-                } else if (isAlreadyPregnant) {
-                  return Column(
-                    children: [
-                      _buildToggleRow("End pregnancy", _endPregnancyToggled, (v) {
-                        setState(() => _endPregnancyToggled = v);
-                      }, isLast: !_endPregnancyToggled),
-                      if (_endPregnancyToggled) ...[
-                        const SizedBox(height: 16),
-                        CircaChoiceCard(
-                          icon: Icons.child_care,
-                          title: "My baby arrived!",
-                          subtitle: "Congratulations. We'll move you into gentle postpartum tracking",
-                          onTap: _setPostpartum,
-                        ),
-                        const SizedBox(height: 12),
-                        CircaChoiceCard(
-                          icon: Icons.favorite_border,
-                          title: "I'm no longer pregnant",
-                          subtitle: "We'll switch to a calm recovery pregnancyOutcome, at your pace",
-                          onTap: _setRecovery,
-                        ),
-                      ],
-                    ],
-                  );
-                } else {
-                  return Column(
-                    children: [
-                      _buildToggleRow("Start pregnancy tracking", _isPregnantMode, (v) {
-                        setState(() => _isPregnantMode = v);
-                      }, isLast: !_isPregnantMode),
-                      if (_isPregnantMode) _buildPregnancyForm(),
-                    ],
-                  );
-                }
-              }
-            ),
 
-            // YOUR DATA
+            // 4. YOUR DATA
             const SizedBox(height: 32),
             Text("YOUR DATA", style: CircaColors.eyebrow),
             const SizedBox(height: 12),
             _buildActionRow("Download all logs", () { /* Stub */ }),
-            _buildActionRow("Restore from a backup", () { /* Stub */ }),
+            _buildActionRow("Restore from backup", () { /* Stub */ }),
             _buildActionRow("Delete my data and start fresh", _showDeleteDialog, isDestructive: true, isLast: true),
 
-            // HELP CIRCA GROW
+            // 5. DONATE
             const SizedBox(height: 32),
             Container(
               padding: const EdgeInsets.all(20),
@@ -381,9 +351,69 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Widget _buildPregnancySection(UserProfile? profile, bool isAlreadyPregnant) {
+    final isPostpartumOrRecovery =
+        profile?.pregnancyOutcome == PregnancyOutcome.postpartum ||
+        profile?.pregnancyOutcome == PregnancyOutcome.recovery;
+
+    if (isPostpartumOrRecovery) {
+      return Column(
+        children: [
+          _buildActionRow("Resume cycle tracking", _resumeCycleTracking),
+          _buildToggleRow("Pregnancy tracking", _isPregnantMode, (v) {
+            setState(() => _isPregnantMode = v);
+          }),
+          if (_isPregnantMode) ...[
+            _buildPregnancyForm(),
+            const SizedBox(height: 8),
+          ],
+        ],
+      );
+    }
+
+    if (isAlreadyPregnant) {
+      return Column(
+        children: [
+          _buildToggleRow("Pregnancy tracking", !_endPregnancyToggled, (v) {
+            setState(() => _endPregnancyToggled = !v);
+          }),
+          if (_endPregnancyToggled) ...[
+            const SizedBox(height: 8),
+            CircaChoiceCard(
+              icon: Icons.child_care,
+              title: "My baby arrived!",
+              subtitle: "Congratulations. We'll move you into gentle postpartum tracking",
+              onTap: _setPostpartum,
+            ),
+            const SizedBox(height: 12),
+            CircaChoiceCard(
+              icon: Icons.favorite_border,
+              title: "I'm no longer pregnant",
+              subtitle: "We'll switch to a calm recovery mode, at your pace",
+              onTap: _setRecovery,
+            ),
+            const SizedBox(height: 8),
+          ],
+        ],
+      );
+    }
+
+    return Column(
+      children: [
+        _buildToggleRow("Pregnancy tracking", _isPregnantMode, (v) {
+          setState(() => _isPregnantMode = v);
+        }),
+        if (_isPregnantMode) ...[
+          _buildPregnancyForm(),
+          const SizedBox(height: 8),
+        ],
+      ],
+    );
+  }
+
   Widget _buildPregnancyForm() {
     return Padding(
-      padding: const EdgeInsets.only(top: 16.0),
+      padding: const EdgeInsets.only(bottom: 8.0),
       child: Column(
         children: [
           Container(
@@ -437,7 +467,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 16),
                 CircaButton(
-                  label: "Switch to pregnancy pregnancyOutcome",
+                  label: "Switch to pregnancy mode",
                   onPressed: _pregnantDate != null ? _switchToPregnancy : null,
                 ),
               ],
