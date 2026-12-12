@@ -16,8 +16,47 @@ class CycleMath {
     return bNormalized.difference(aNormalized).inDays;
   }
 
+  /// Returns the most recent logged period start date on or before [focusedDate].
+  /// Falls back to [fallbackLastPeriod] only when no `periodStarted` logs exist.
+  static DateTime? getActiveCycleStart(
+    DateTime focusedDate,
+    List<DayLog> allLogs, {
+    DateTime? fallbackLastPeriod,
+  }) {
+    final normFocused = DateTime(focusedDate.year, focusedDate.month, focusedDate.day);
+    final loggedStarts = allLogs
+        .where((l) => l.periodStarted)
+        .map((l) => DateTime(l.date.year, l.date.month, l.date.day))
+        .toSet()
+        .toList()
+      ..sort();
+
+    if (loggedStarts.isNotEmpty) {
+      final onOrBefore = loggedStarts.where((d) => !d.isAfter(normFocused)).toList();
+      return onOrBefore.isNotEmpty ? onOrBefore.last : null;
+    }
+
+    if (fallbackLastPeriod != null) {
+      final normFallback = DateTime(
+        fallbackLastPeriod.year,
+        fallbackLastPeriod.month,
+        fallbackLastPeriod.day,
+      );
+      if (!normFallback.isAfter(normFocused)) {
+        return normFallback;
+      }
+    }
+
+    return null;
+  }
+
   static int getDayInCycle(DateTime lmp, DateTime today, int cycleLengthInDays) {
     final elapsed = daysBetween(lmp, today);
+    return elapsed + 1;
+  }
+
+  static int _getProjectedDayInCycle(DateTime lmp, DateTime date, int cycleLengthInDays) {
+    final elapsed = daysBetween(lmp, date);
     return ((elapsed % cycleLengthInDays) + cycleLengthInDays) % cycleLengthInDays + 1;
   }
 
@@ -36,28 +75,35 @@ class CycleMath {
     return cycleLengthInDays - 14;
   }
 
-  static PhaseInfo getPhase(int dayInCycle, int cycleLengthInDays, int periodLengthInDays) {
+  static PhaseInfo getPhase(
+    int dayInCycle,
+    int cycleLengthInDays,
+    int periodLengthInDays, {
+    bool isRecordedPeriodDay = false,
+  }) {
     final ovDay = getOvulationDay(cycleLengthInDays);
-    
-    if (dayInCycle <= periodLengthInDays) {
+
+    if (isRecordedPeriodDay) {
       return PhaseInfo("Menstrual", "Your period; rest and be gentle with yourself.");
     } else if (dayInCycle < ovDay - 2) {
       return PhaseInfo("Follicular", "Energy is building back up.");
     } else if (dayInCycle <= ovDay + 1) {
       return PhaseInfo("Ovulation", "Your fertile window, most likely to conceive.");
+    } else if (dayInCycle > cycleLengthInDays) {
+      return PhaseInfo("Luteal", "Period expected — log when it starts.");
     } else {
       return PhaseInfo("Luteal", "Winding down toward your next period.");
     }
   }
 
   static bool isFertileWindow(DateTime date, DateTime lmp, int cycleLengthInDays) {
-    final dayInCycle = getDayInCycle(lmp, date, cycleLengthInDays);
+    final dayInCycle = _getProjectedDayInCycle(lmp, date, cycleLengthInDays);
     final ovDay = getOvulationDay(cycleLengthInDays);
     return dayInCycle >= (ovDay - 3) && dayInCycle <= (ovDay + 1);
   }
 
   static bool isOvulationDay(DateTime date, DateTime lmp, int cycleLengthInDays) {
-    final dayInCycle = getDayInCycle(lmp, date, cycleLengthInDays);
+    final dayInCycle = _getProjectedDayInCycle(lmp, date, cycleLengthInDays);
     return dayInCycle == getOvulationDay(cycleLengthInDays);
   }
 

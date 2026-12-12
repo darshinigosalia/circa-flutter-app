@@ -380,5 +380,54 @@ void main() {
     rotation = tester.widget<AnimatedRotation>(find.byType(AnimatedRotation));
     expect(rotation.turns, closeTo(27 / 28, 0.0001));
   });
+
+  testWidgets('Unlogged projected cycle boundary continues counting in Luteal phase instead of resetting to Cycle Day 1 Menstrual', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    // Dec 3, 2026 is 124 days after Aug 1, 2026 (4 * 28 = 112? No: Aug 1 + 4*28 = Nov 21;
+    // let's set Nov 5 as lastPeriod so Dec 3 is exact 28-day boundary -> Cycle Day 29).
+    await tester.runAsync(() async {
+      await storage.saveProfile(UserProfile(
+        cycleType: CycleType.periods,
+        cycleLengthInDays: 28,
+        periodLengthInDays: 4,
+        lastPeriod: DateTime(2026, 11, 5),
+        showFertility: true,
+      ));
+      await storage.saveLog(DayLog(
+        date: DateTime(2026, 11, 5),
+        loggedAt: DateTime(2026, 11, 5),
+        periodStarted: true,
+      ));
+      await storage.saveLog(DayLog(
+        date: DateTime(2026, 11, 8),
+        loggedAt: DateTime(2026, 11, 8),
+        periodEnded: true,
+      ));
+    });
+
+    AppClock.setFixedTime(DateTime(2026, 12, 3));
+
+    await tester.pumpWidget(MaterialApp(
+      home: CycleHomeScreen(
+        data: OnboardingData(lastPeriod: DateTime(2026, 11, 5), periodLengthInDays: 4),
+        storage: storage,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('CYCLE DAY 29'), findsOneWidget);
+    expect(find.text('CYCLE DAY 1'), findsNothing);
+    expect(find.text('Luteal phase'), findsOneWidget);
+    expect(find.text('Menstrual phase'), findsNothing);
+    expect(find.text('Period expected — log when it starts.'), findsOneWidget);
+    expect(find.text('NEXT PERIOD'), findsOneWidget);
+    expect(find.text('FERTILE DAYS'), findsOneWidget);
+
+    final logo = tester.widget<CircaLogo>(find.byType(CircaLogo));
+    expect(logo.angle, closeTo(((29 - 1) / 28) * 360, 0.01));
+  });
 }
 

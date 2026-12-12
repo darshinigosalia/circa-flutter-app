@@ -245,4 +245,59 @@ void main() {
       expect(allLogs.last.bleedingFlowLevel, 'Medium');
     });
   });
+
+  group('6. Non-Modulo Cycle Day & Logged-Only Menstrual Phase', () {
+    test('getDayInCycle continues counting past cycleLengthInDays without modulo wrap', () {
+      final lmp = DateTime(2026, 11, 5);
+      expect(CycleMath.getDayInCycle(lmp, DateTime(2026, 11, 5), 28), 1);
+      expect(CycleMath.getDayInCycle(lmp, DateTime(2026, 12, 3), 28), 29);
+      expect(CycleMath.getDayInCycle(lmp, DateTime(2026, 12, 4), 28), 30);
+      expect(CycleMath.getDayInCycle(lmp, DateTime(2026, 12, 9), 28), 35);
+      expect(CycleMath.getDayInCycle(lmp, DateTime(2026, 12, 19), 28), 45);
+    });
+
+    test('getActiveCycleStart selects most recent logged periodStart <= focusedDate and falls back only when no logs exist', () {
+      final now = DateTime(2026, 12, 11);
+      final logs = [
+        DayLog(date: DateTime(2026, 10, 8), loggedAt: now, periodStarted: true),
+        DayLog(date: DateTime(2026, 11, 5), loggedAt: now, periodStarted: true),
+      ];
+
+      expect(
+        CycleMath.getActiveCycleStart(DateTime(2026, 12, 3), logs),
+        DateTime(2026, 11, 5),
+      );
+      expect(
+        CycleMath.getActiveCycleStart(DateTime(2026, 10, 20), logs),
+        DateTime(2026, 10, 8),
+      );
+      expect(
+        CycleMath.getActiveCycleStart(DateTime(2026, 10, 1), logs),
+        isNull,
+      );
+      expect(
+        CycleMath.getActiveCycleStart(
+          DateTime(2026, 12, 3),
+          const [],
+          fallbackLastPeriod: DateTime(2026, 11, 5),
+        ),
+        DateTime(2026, 11, 5),
+      );
+    });
+
+    test('getPhase only returns Menstrual when isRecordedPeriodDay is true and keeps late cycles in Luteal', () {
+      expect(
+        CycleMath.getPhase(1, 28, 4, isRecordedPeriodDay: true).name,
+        'Menstrual',
+      );
+      expect(
+        CycleMath.getPhase(1, 28, 4, isRecordedPeriodDay: false).name,
+        'Follicular',
+      );
+
+      final latePhase = CycleMath.getPhase(35, 28, 4, isRecordedPeriodDay: false);
+      expect(latePhase.name, 'Luteal');
+      expect(latePhase.note, 'Period expected — log when it starts.');
+    });
+  });
 }

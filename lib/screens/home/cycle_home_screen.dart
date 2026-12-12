@@ -257,14 +257,33 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
         final today = DateTime(now.year, now.month, now.day);
         final cycleLengthInDays = widget.storage.profile?.cycleLengthInDays ?? 28;
         final periodLengthInDays = widget.storage.profile?.periodLengthInDays ?? widget.data.periodLengthInDays ?? 4;
-
-        final dayInCycle = CycleMath.getDayInCycle(lmp, _focusedDate, cycleLengthInDays);
-        final phase = CycleMath.getPhase(dayInCycle, cycleLengthInDays, periodLengthInDays);
         final allLogs = widget.storage.getAllLogs();
 
+        final activeCycleStart = CycleMath.getActiveCycleStart(
+          _focusedDate,
+          allLogs,
+          fallbackLastPeriod: lmp,
+        );
+        final int? dayInCycle = activeCycleStart != null
+            ? CycleMath.getDayInCycle(activeCycleStart, _focusedDate, cycleLengthInDays)
+            : null;
+        final isRecordedPeriod = CycleMath.isRecordedPeriodDay(_focusedDate, allLogs);
+        final PhaseInfo? phase = dayInCycle != null
+            ? CycleMath.getPhase(
+                dayInCycle,
+                cycleLengthInDays,
+                periodLengthInDays,
+                isRecordedPeriodDay: isRecordedPeriod,
+              )
+            : (isRecordedPeriod
+                ? PhaseInfo("Menstrual", "Your period; rest and be gentle with yourself.")
+                : null);
+
         // --- Calculate Upcoming Metrics ---
+        // Project Next Period and Fertile Days forward from activeCycleStart (or lmp if before any logged start).
+        final metricsStart = activeCycleStart ?? lmp;
         // 1. Next Period
-        final nextPeriod = CycleMath.getNextPeriod(lmp, today, cycleLengthInDays);
+        final nextPeriod = CycleMath.getNextPeriod(metricsStart, today, cycleLengthInDays);
         final nextPeriodDates = DateFormat("MMM d").format(nextPeriod);
         final daysToNextPeriod = CycleMath.daysBetween(today, nextPeriod);
         final nextPeriodCountdown = daysToNextPeriod == 0 ? "Today" : "in $daysToNextPeriod days";
@@ -278,8 +297,8 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
         DateTime fertileEndFor(DateTime cycleStart) =>
             cycleStart.add(Duration(days: ovDayOffset + 1));
 
-        final currentWindowStarted = !fertileStartFor(lmp).isAfter(today);
-        final nextCycleStart = currentWindowStarted ? nextPeriod : lmp;
+        final currentWindowStarted = !fertileStartFor(metricsStart).isAfter(today);
+        final nextCycleStart = currentWindowStarted ? nextPeriod : metricsStart;
 
         final nextFertileStart = fertileStartFor(nextCycleStart);
         final nextFertileEnd = fertileEndFor(nextCycleStart);
@@ -293,7 +312,7 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
             widget.storage.getSetting('periPostmenopause', defaultValue: false) == true;
         final isPausePeriodTracking =
             widget.storage.getSetting('pausePeriodTracking', defaultValue: false) == true;
-        final double logoAngle = (isPeriPostmenopause || isPausePeriodTracking)
+        final double logoAngle = (isPeriPostmenopause || isPausePeriodTracking || dayInCycle == null)
             ? 0.0
             : ((dayInCycle - 1) / cycleLengthInDays) * 360;
         final String predictionsNote;
@@ -352,8 +371,8 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
                         today,
                         (d) =>
                             widget.storage.isFertilityVisible &&
-                            !d.isBefore(DateTime(lmp.year, lmp.month, lmp.day)) &&
-                            CycleMath.isFertileWindow(d, lmp, cycleLengthInDays),
+                            !d.isBefore(DateTime(metricsStart.year, metricsStart.month, metricsStart.day)) &&
+                            CycleMath.isFertileWindow(d, metricsStart, cycleLengthInDays),
                       ),
                       const SizedBox(height: 24),
 
@@ -363,14 +382,20 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             // Header: Phase Information
-                      Text("CYCLE DAY $dayInCycle", style: CircaColors.eyebrow),
+                      Text(
+                        dayInCycle != null ? "CYCLE DAY $dayInCycle" : "CYCLE HISTORY",
+                        style: CircaColors.eyebrow,
+                      ),
                       const SizedBox(height: 8),
                       Text(
-                        "${phase.name} phase",
+                        phase != null ? "${phase.name} phase" : "No period logged",
                         style: CircaColors.title.copyWith(fontSize: 30),
                       ),
                       const SizedBox(height: 6),
-                      Text(phase.note, style: CircaColors.helpText),
+                      Text(
+                        phase?.note ?? "Log a period start to see cycle day and phase details for this date.",
+                        style: CircaColors.helpText,
+                      ),
                       const SizedBox(height: 24),
 
                       // Upcoming Metrics
