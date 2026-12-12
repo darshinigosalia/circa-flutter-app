@@ -239,5 +239,40 @@ void main() {
     expect(find.byType(PeriodCalendarBottomSheet), findsOneWidget);
     expect(find.text('Fertile window (predicted)'), findsNothing);
   });
+
+  testWidgets('CycleHomeScreen shows peri/post-menopause and pause period tracking messages', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    await tester.pumpWidget(MaterialApp(
+      home: CycleHomeScreen(
+        data: OnboardingData(lastPeriod: DateTime(2026, 8, 1), periodLengthInDays: 4),
+        storage: storage,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Predictions adapt as you log. Once we have 3 cycles recorded, predictions will refine to your median cycle length.'),
+      findsOneWidget,
+    );
+
+    await storage.saveSetting('pausePeriodTracking', true);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Cycle predictions are on pause. You can still log daily symptoms and notes to honor your rhythm and understand how you feel.'),
+      findsOneWidget,
+    );
+
+    await storage.saveSetting('periPostmenopause', true);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Cycle predictions are paused as your body transitions. Keep logging daily symptoms and any bleeding to understand your shifting rhythm.'),
+      findsOneWidget,
+    );
+  });
 }
 

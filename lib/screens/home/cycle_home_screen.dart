@@ -319,6 +319,21 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
         final nextFertileSubtitle = daysToNextFertile > 0 ? "in $daysToNextFertile days" : "$cycleLengthInDays day avg";
 
         final logoAngle = ((dayInCycle - 1) / cycleLengthInDays) * 360;
+        final isPeriPostmenopause =
+            widget.storage.getSetting('periPostmenopause', defaultValue: false) == true;
+        final isPausePeriodTracking =
+            widget.storage.getSetting('pausePeriodTracking', defaultValue: false) == true;
+        final String predictionsNote;
+        if (isPeriPostmenopause) {
+          predictionsNote =
+              "Cycle predictions are paused as your body transitions. Keep logging daily symptoms and any bleeding to understand your shifting rhythm.";
+        } else if (isPausePeriodTracking) {
+          predictionsNote =
+              "Cycle predictions are on pause. You can still log daily symptoms and notes to honor your rhythm and understand how you feel.";
+        } else {
+          predictionsNote =
+              "Predictions adapt as you log. Once we have 3 cycles recorded, predictions will refine to your median cycle length.";
+        }
 
         return Scaffold(
           backgroundColor: CircaColors.bg,
@@ -432,7 +447,7 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
                           border: Border.all(color: CircaColors.line, width: 1.5),
                         ),
                         child: Text(
-                          "Predictions adapt as you log. Once we have 3 cycles recorded, predictions will refine to your median cycle length.",
+                          predictionsNote,
                           style: CircaColors.helpText.copyWith(fontSize: 13),
                         ),
                       ),
