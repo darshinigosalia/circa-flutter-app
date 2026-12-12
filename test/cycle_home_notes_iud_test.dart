@@ -152,7 +152,8 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Feeling energized today'), findsWidgets);
+    expect(find.text('Feeling energized today'), findsOneWidget);
+    expect(find.textContaining('Note:'), findsNothing);
     expect(find.text('No notes added'), findsNothing);
     expect(storage.getLogForDate(DateTime(2026, 9, 5))?.notes, 'Feeling energized today');
   });

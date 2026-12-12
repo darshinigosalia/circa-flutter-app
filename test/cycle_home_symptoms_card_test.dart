@@ -152,7 +152,6 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() => tester.view.resetPhysicalSize());
 
-    await storageService.init();
     final date = DateTime(2026, 9, 5);
     DayLog? poppedLog;
 
@@ -181,7 +180,7 @@ void main() {
       of: find.text('Nausea'),
       matching: find.byType(ListTile),
     );
-    await tester.scrollUntilVisible(nauseaTile, 200);
+    await tester.ensureVisible(nauseaTile);
     final nauseaSwitch = find.descendant(
       of: nauseaTile,
       matching: find.byType(Switch),
@@ -189,7 +188,7 @@ void main() {
     await tester.tap(nauseaSwitch);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text("Save today's log"));
+    await tester.tap(find.byIcon(Icons.arrow_back));
     await tester.pumpAndSettle();
 
     expect(poppedLog, isNotNull);

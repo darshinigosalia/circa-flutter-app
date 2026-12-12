@@ -660,7 +660,6 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
     if (log.dischargeAmount != null) count++;
     count += log.symptoms.length;
     count += log.customSymptoms.length;
-    if (log.notes.isNotEmpty) count++;
     return count;
   }
 
@@ -709,12 +708,6 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
     // Custom Symptoms
     for (final cs in log.customSymptoms) {
       chips.add(cs.detail.isNotEmpty ? "${cs.name}: ${cs.detail}" : cs.name);
-    }
-    
-    // Notes
-    if (log.notes.isNotEmpty) {
-      final notePreview = log.notes.length > 20 ? "${log.notes.substring(0, 20)}..." : log.notes;
-      chips.add("Note: $notePreview");
     }
     
     return chips;
