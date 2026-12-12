@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:circa_app/screens/home/cycle_home_screen.dart';
 import 'package:circa_app/screens/home/period_calendar_bottom_sheet.dart';
+import 'package:circa_app/screens/settings/settings_screen.dart';
 import 'package:circa_app/screens/track/symptoms_sub_screen.dart';
 import 'package:circa_app/services/storage_service.dart';
 import 'package:circa_app/models/onboarding_data.dart';
@@ -185,6 +186,58 @@ void main() {
       await tester.tap(backToTodayFinder);
       await tester.pumpAndSettle();
     }
+  });
+
+  testWidgets('Toggling Fertile window off in Settings hides fertile window on CycleHomeScreen and calendar', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    await tester.pumpWidget(MaterialApp(
+      home: CycleHomeScreen(
+        data: OnboardingData(lastPeriod: DateTime(2026, 8, 1), periodLengthInDays: 4),
+        storage: storage,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    // Initially visible because showFertility is true and remindFertileWindow defaults to true
+    expect(find.text('LAST FERTILE\nWINDOW'), findsOneWidget);
+    expect(find.text('NEXT FERTILE\nWINDOW'), findsOneWidget);
+
+    // Open SettingsScreen
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    navigator.push(MaterialPageRoute(builder: (_) => SettingsScreen(storage: storage)));
+    await tester.pumpAndSettle();
+
+    // Find the Fertile window row's Switch and toggle it off
+    final fertileRow = find.ancestor(
+      of: find.text('Fertile window'),
+      matching: find.byType(Row),
+    );
+    final fertileSwitch = find.descendant(
+      of: fertileRow.first,
+      matching: find.byType(Switch),
+    );
+    expect(fertileSwitch, findsOneWidget);
+    await tester.tap(fertileSwitch);
+    await tester.pumpAndSettle();
+
+    // Pop back to CycleHomeScreen
+    navigator.pop();
+    await tester.pumpAndSettle();
+
+    // Fertile window cards should now be hidden
+    expect(find.text('LAST FERTILE\nWINDOW'), findsNothing);
+    expect(find.text('NEXT FERTILE\nWINDOW'), findsNothing);
+    expect(find.text('LAST PERIOD'), findsOneWidget);
+    expect(find.text('NEXT PERIOD'), findsOneWidget);
+
+    // Calendar bottom sheet should also hide the predicted fertile window legend
+    await tester.tap(find.byIcon(Icons.calendar_month_outlined));
+    await tester.pumpAndSettle();
+    expect(find.byType(PeriodCalendarBottomSheet), findsOneWidget);
+    expect(find.text('Fertile window (predicted)'), findsNothing);
   });
 }
 

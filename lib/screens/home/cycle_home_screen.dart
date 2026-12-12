@@ -360,7 +360,7 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
                         allLogs,
                         today,
                         (d) =>
-                            (widget.storage.profile?.showFertility ?? false) &&
+                            widget.storage.isFertilityVisible &&
                             !d.isBefore(DateTime(lmp.year, lmp.month, lmp.day)) &&
                             CycleMath.isFertileWindow(d, lmp, cycleLengthInDays),
                       ),
@@ -399,26 +399,28 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: CircaCard(
-                              title: "Last Fertile\nWindow",
-                              value: lastFertileDates,
-                              subtitle: lastFertileSubtitle,
+                      if (widget.storage.isFertilityVisible) ...[
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: CircaCard(
+                                title: "Last Fertile\nWindow",
+                                value: lastFertileDates,
+                                subtitle: lastFertileSubtitle,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: CircaCard(
-                              title: "Next Fertile\nWindow",
-                              value: nextFertileDates,
-                              subtitle: nextFertileSubtitle,
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: CircaCard(
+                                title: "Next Fertile\nWindow",
+                                value: nextFertileDates,
+                                subtitle: nextFertileSubtitle,
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: 24),
 
                       // Refinement Note

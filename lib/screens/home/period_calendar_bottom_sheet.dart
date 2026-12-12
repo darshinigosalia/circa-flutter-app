@@ -582,8 +582,8 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
     final periods = _allPeriods();
 
     // Predicted fertile window (projected from the most recent period start)
-    // Only shown if the user opted in to fertility tracking during onboarding.
-    final showFertility = widget.storage?.profile?.showFertility ?? false;
+    // Only shown if fertility tracking is enabled in onboarding and settings.
+    final showFertility = widget.storage?.isFertilityVisible ?? false;
     final fertileLmp = showFertility
         ? (widget.storage?.mostRecentPeriodStart ?? widget.storage?.profile?.lastPeriod)
         : null;
