@@ -126,4 +126,34 @@ void main() {
     expect(find.text('IUD added'), findsOneWidget);
     expect(find.text('No notes added'), findsNothing);
   });
+
+  testWidgets('Tapping notes widget opens autofocused TextField and saves note', (tester) async {
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    await tester.pumpWidget(MaterialApp(
+      home: CycleHomeScreen(
+        data: OnboardingData(lastPeriod: DateTime(2026, 9, 1), periodLengthInDays: 4),
+        storage: storage,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('No notes added'));
+    await tester.pumpAndSettle();
+
+    final textFieldFinder = find.byType(TextField);
+    expect(textFieldFinder, findsOneWidget);
+    final textField = tester.widget<TextField>(textFieldFinder);
+    expect(textField.autofocus, isTrue);
+
+    await tester.enterText(textFieldFinder, 'Feeling energized today');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Feeling energized today'), findsWidgets);
+    expect(find.text('No notes added'), findsNothing);
+    expect(storage.getLogForDate(DateTime(2026, 9, 5))?.notes, 'Feeling energized today');
+  });
 }

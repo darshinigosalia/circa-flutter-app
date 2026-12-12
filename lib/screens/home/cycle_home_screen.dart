@@ -736,32 +736,98 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
     }
   }
 
+  Future<void> _openNotesEditor() async {
+    final existing = widget.storage.getLogForDate(_focusedDate);
+    final savedText = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: CircaColors.paper,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      isScrollControlled: true,
+      builder: (_) => _NotesEditorSheet(initialText: existing?.notes ?? ''),
+    );
+
+    if (savedText != null && mounted) {
+      final baseLog = existing ?? DayLog(date: _focusedDate, loggedAt: AppClock.now());
+      final updated = baseLog.copyWith(
+        notes: savedText,
+        loggedAt: AppClock.now(),
+      );
+      await widget.storage.saveLog(updated);
+    }
+  }
+
   Widget _buildNotesSection() {
     final log = widget.storage.getLogForDate(_focusedDate);
     final hasIud = log?.contraceptionType == 'IUD';
+    final notes = log?.notes ?? '';
+    final hasNotes = notes.isNotEmpty;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text("NOTES", style: CircaColors.eyebrow),
         const SizedBox(height: 12),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: hasIud ? CircaColors.apricot : CircaColors.paper,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: hasIud ? CircaColors.clay : CircaColors.line,
-              width: 1.5,
+        GestureDetector(
+          onTap: _openNotesEditor,
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: hasIud ? CircaColors.apricot : CircaColors.paper,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: hasIud ? CircaColors.clay : CircaColors.line,
+                width: 1.5,
+              ),
             ),
-          ),
-          child: Text(
-            hasIud ? "IUD added" : "No notes added",
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: hasIud ? FontWeight.w600 : FontWeight.w400,
-              color: hasIud ? CircaColors.clay : CircaColors.muted,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (hasIud)
+                        const Text(
+                          "IUD added",
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: CircaColors.clay,
+                          ),
+                        ),
+                      if (hasIud && hasNotes) const SizedBox(height: 6),
+                      if (hasNotes)
+                        Text(
+                          notes,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w400,
+                            color: CircaColors.ink,
+                            height: 1.4,
+                          ),
+                        )
+                      else if (!hasIud)
+                        const Text(
+                          "No notes added",
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w400,
+                            color: CircaColors.muted,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Icon(
+                  hasNotes ? Icons.edit_outlined : Icons.add,
+                  size: 18,
+                  color: hasIud ? CircaColors.clay : CircaColors.muted,
+                ),
+              ],
             ),
           ),
         ),
@@ -985,5 +1051,79 @@ class DashedRRectPainter extends CustomPainter {
         oldDelegate.dash != dash ||
         oldDelegate.gap != gap ||
         oldDelegate.radius != radius;
+  }
+}
+
+class _NotesEditorSheet extends StatefulWidget {
+  final String initialText;
+
+  const _NotesEditorSheet({required this.initialText});
+
+  @override
+  State<_NotesEditorSheet> createState() => _NotesEditorSheetState();
+}
+
+class _NotesEditorSheetState extends State<_NotesEditorSheet> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialText);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+        top: 24,
+        left: 24,
+        right: 24,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text("NOTES", style: CircaColors.eyebrow),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            maxLines: 4,
+            minLines: 3,
+            textCapitalization: TextCapitalization.sentences,
+            style: const TextStyle(fontSize: 16, color: CircaColors.ink),
+            decoration: InputDecoration(
+              hintText: "Anything you'd like to remember about today...",
+              hintStyle: const TextStyle(color: CircaColors.muted),
+              filled: true,
+              fillColor: CircaColors.paper,
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: const BorderSide(color: CircaColors.line, width: 1.5),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: const BorderSide(color: CircaColors.clay, width: 1.5),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          CircaButton(
+            label: "Save",
+            onPressed: () {
+              Navigator.pop(context, _controller.text.trim());
+            },
+          ),
+        ],
+      ),
+    );
   }
 }
