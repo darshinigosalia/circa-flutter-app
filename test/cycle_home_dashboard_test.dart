@@ -54,7 +54,7 @@ void main() {
     }
   });
 
-  testWidgets('CycleHomeScreen renders top bar, date slider, 2x2 metrics grid, and track action', (WidgetTester tester) async {
+  testWidgets('CycleHomeScreen renders top bar, date slider, upcoming metrics cards, and track action', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(800, 1200);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() => tester.view.resetPhysicalSize());
@@ -71,11 +71,14 @@ void main() {
     expect(find.text('Today'), findsWidgets);
     expect(find.byIcon(Icons.calendar_month_outlined), findsOneWidget);
 
-    // Verify 2x2 Metrics Grid cards
-    expect(find.text('LAST PERIOD'), findsOneWidget);
+    // Verify upcoming Metrics cards (previous cards removed)
+    expect(find.text('LAST PERIOD'), findsNothing);
     expect(find.text('NEXT PERIOD'), findsOneWidget);
-    expect(find.text('LAST FERTILE\nWINDOW'), findsOneWidget);
+    expect(find.text('LAST FERTILE\nWINDOW'), findsNothing);
     expect(find.text('NEXT FERTILE\nWINDOW'), findsOneWidget);
+    expect(find.text('CYCLE LENGTH'), findsOneWidget);
+    expect(find.text('28 days'), findsOneWidget);
+    expect(find.textContaining('~ '), findsOneWidget);
 
     // Verify SYMPTOMS section is rendered
     expect(find.text('SYMPTOMS'), findsOneWidget);
@@ -202,7 +205,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Initially visible because showFertility is true and remindFertileWindow defaults to true
-    expect(find.text('LAST FERTILE\nWINDOW'), findsOneWidget);
+    expect(find.text('LAST FERTILE\nWINDOW'), findsNothing);
     expect(find.text('NEXT FERTILE\nWINDOW'), findsOneWidget);
 
     // Open SettingsScreen
@@ -230,8 +233,9 @@ void main() {
     // Fertile window cards should now be hidden
     expect(find.text('LAST FERTILE\nWINDOW'), findsNothing);
     expect(find.text('NEXT FERTILE\nWINDOW'), findsNothing);
-    expect(find.text('LAST PERIOD'), findsOneWidget);
+    expect(find.text('LAST PERIOD'), findsNothing);
     expect(find.text('NEXT PERIOD'), findsOneWidget);
+    expect(find.text('CYCLE LENGTH'), findsOneWidget);
 
     // Calendar bottom sheet should also hide the predicted fertile window legend
     await tester.tap(find.byIcon(Icons.calendar_month_outlined));
@@ -258,16 +262,16 @@ void main() {
       findsOneWidget,
     );
 
-    await storage.saveSetting('pausePeriodTracking', true);
-    await tester.pumpAndSettle();
+    await tester.runAsync(() => storage.saveSetting('pausePeriodTracking', true));
+    await tester.pump();
 
     expect(
       find.text('Cycle predictions are on pause. You can still log daily symptoms and notes to honor your rhythm and understand how you feel.'),
       findsOneWidget,
     );
 
-    await storage.saveSetting('periPostmenopause', true);
-    await tester.pumpAndSettle();
+    await tester.runAsync(() => storage.saveSetting('periPostmenopause', true));
+    await tester.pump();
 
     expect(
       find.text('Cycle predictions are paused as your body transitions. Keep logging daily symptoms and any bleeding to understand your shifting rhythm.'),

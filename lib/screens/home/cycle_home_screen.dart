@@ -5,7 +5,6 @@ import '../../models/onboarding_data.dart';
 import '../../models/day_log.dart';
 import '../../services/storage_service.dart';
 import '../../utils/cycle_math.dart';
-import '../../utils/cycle_extractor.dart';
 import '../../utils/route_resolver.dart';
 import '../../utils/constants.dart';
 import '../common/components.dart';
@@ -263,58 +262,28 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
         final phase = CycleMath.getPhase(dayInCycle, cycleLengthInDays, periodLengthInDays);
         final allLogs = widget.storage.getAllLogs();
 
-        // --- Calculate 4 Metrics ---
-        // 1. Last Period
-        final cycles = CycleExtractor.extractCycles(allLogs);
-        String lastPeriodDates;
-        String lastPeriodDuration;
-
-        if (cycles.isNotEmpty) {
-          final lastCycle = cycles.first;
-          final s = lastCycle.startDate;
-          final e = lastCycle.periodEndDate;
-          if (e != null) {
-            lastPeriodDates = "${DateFormat("MMM d").format(s)} – ${DateFormat("MMM d").format(e)}";
-            final days = lastCycle.periodLength ?? (CycleMath.daysBetween(s, e) + 1);
-            lastPeriodDuration = "$days days";
-          } else {
-            lastPeriodDates = DateFormat("MMM d").format(s);
-            final bleedingDays = lastCycle.bleedingDays > 0 ? lastCycle.bleedingDays : periodLengthInDays;
-            lastPeriodDuration = "$bleedingDays days";
-          }
-        } else {
-          lastPeriodDates = DateFormat("MMM d").format(lmp);
-          lastPeriodDuration = "$periodLengthInDays days";
-        }
-
-        // 2. Next Period
+        // --- Calculate Upcoming Metrics ---
+        // 1. Next Period
         final nextPeriod = CycleMath.getNextPeriod(lmp, today, cycleLengthInDays);
         final nextPeriodDates = "~${DateFormat("MMM d").format(nextPeriod)}";
         final daysToNextPeriod = CycleMath.daysBetween(today, nextPeriod);
         final nextPeriodCountdown = daysToNextPeriod == 0 ? "Today" : "in $daysToNextPeriod days";
 
-        // 3 & 4. Last / Next Fertile Window
-        // A window is "last" only once it has started; otherwise the current
-        // cycle's window is still upcoming and becomes the "next" one.
+        // 2. Next Fertile Window
+        // If the current cycle's window hasn't started yet, it is the "next" one;
+        // otherwise use the next cycle's window.
         final ovDayOffset = CycleMath.getOvulationDay(cycleLengthInDays) - 1;
         DateTime fertileStartFor(DateTime cycleStart) =>
             cycleStart.add(Duration(days: ovDayOffset - 3));
         DateTime fertileEndFor(DateTime cycleStart) =>
             cycleStart.add(Duration(days: ovDayOffset + 1));
 
-        final prevCycleStart = lmp.subtract(Duration(days: cycleLengthInDays));
         final currentWindowStarted = !fertileStartFor(lmp).isAfter(today);
-        final lastCycleStart = currentWindowStarted ? lmp : prevCycleStart;
         final nextCycleStart = currentWindowStarted ? nextPeriod : lmp;
-
-        final lastFertileStart = fertileStartFor(lastCycleStart);
-        final lastFertileEnd = fertileEndFor(lastCycleStart);
-        final lastFertileDates = "${DateFormat("MMM d").format(lastFertileStart)} – ${DateFormat("MMM d").format(lastFertileEnd)}";
-        final lastFertileSubtitle = "$cycleLengthInDays day avg";
 
         final nextFertileStart = fertileStartFor(nextCycleStart);
         final nextFertileEnd = fertileEndFor(nextCycleStart);
-        final nextFertileDates = "~${DateFormat("MMM d").format(nextFertileStart)} – ${DateFormat("MMM d").format(nextFertileEnd)}";
+        final nextFertileDates = "~ ${DateFormat("MMM d").format(nextFertileStart)} – ${DateFormat("MMM d").format(nextFertileEnd)}";
         final daysToNextFertile = CycleMath.daysBetween(today, nextFertileStart);
         final nextFertileSubtitle = daysToNextFertile > 0 ? "in $daysToNextFertile days" : "$cycleLengthInDays day avg";
 
@@ -392,50 +361,50 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
                       Text(phase.note, style: CircaColors.helpText),
                       const SizedBox(height: 24),
 
-                      // 2x2 Metrics Grid
+                      // Upcoming Metrics
                       Text("CYCLE METRICS", style: CircaColors.eyebrow),
                       const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: CircaCard(
-                              title: "Last Period",
-                              value: lastPeriodDates,
-                              subtitle: lastPeriodDuration,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: CircaCard(
-                              title: "Next Period",
-                              value: nextPeriodDates,
-                              subtitle: nextPeriodCountdown,
-                            ),
-                          ),
-                        ],
+                      Builder(
+                        builder: (context) {
+                          final cycleLengthCard = CircaCard(
+                            title: "Cycle Length",
+                            value: "$cycleLengthInDays days",
+                            subtitle: "$periodLengthInDays day period",
+                          );
+                          return Column(
+                            children: [
+                              IntrinsicHeight(
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Expanded(
+                                      child: CircaCard(
+                                        title: "Next Period",
+                                        value: nextPeriodDates,
+                                        subtitle: nextPeriodCountdown,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: widget.storage.isFertilityVisible
+                                          ? CircaCard(
+                                              title: "Next Fertile\nWindow",
+                                              value: nextFertileDates,
+                                              subtitle: nextFertileSubtitle,
+                                            )
+                                          : cycleLengthCard,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (widget.storage.isFertilityVisible) ...[
+                                const SizedBox(height: 12),
+                                cycleLengthCard,
+                              ],
+                            ],
+                          );
+                        },
                       ),
-                      if (widget.storage.isFertilityVisible) ...[
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: CircaCard(
-                                title: "Last Fertile\nWindow",
-                                value: lastFertileDates,
-                                subtitle: lastFertileSubtitle,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: CircaCard(
-                                title: "Next Fertile\nWindow",
-                                value: nextFertileDates,
-                                subtitle: nextFertileSubtitle,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
                       const SizedBox(height: 24),
 
                       // Refinement Note
