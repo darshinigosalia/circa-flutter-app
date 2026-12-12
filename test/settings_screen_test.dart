@@ -12,9 +12,9 @@ void main() {
   late StorageService storage;
 
   setUp(() async {
-    tempDir = await Directory.systemTemp.createTemp('circa_settings_test_');
+    tempDir = Directory.systemTemp.createTempSync('circa_settings_test_');
     Hive.init(tempDir.path);
-    storage = StorageService(boxSuffix: '_settings_test');
+    storage = StorageService(boxSuffix: '_settings_test_${DateTime.now().microsecondsSinceEpoch}');
     await storage.init();
     await storage.saveProfile(
       UserProfile(
@@ -26,9 +26,11 @@ void main() {
   });
 
   tearDown(() async {
-    await Hive.close();
+    Hive.resetAdapters();
     if (tempDir.existsSync()) {
-      await tempDir.delete(recursive: true);
+      try {
+        tempDir.deleteSync(recursive: true);
+      } catch (_) {}
     }
   });
 
