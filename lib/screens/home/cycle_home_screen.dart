@@ -178,15 +178,15 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
   void _onScroll() {
     if (!_dateStripScrollController.hasClients) return;
     const itemWidth = 60.0;
-    final screenWidth = MediaQuery.of(context).size.width - 52.0;
-    final centerOffset = _dateStripScrollController.offset + (screenWidth / 2);
+    final viewportWidth = MediaQuery.of(context).size.width;
+    final centerOffset = _dateStripScrollController.offset + (viewportWidth / 2);
     final centerIndex = (centerOffset / itemWidth).floor();
     final offsetDays = centerIndex - _virtualCenterIndex;
     final visibleDate = DateTime(_anchorDate.year, _anchorDate.month, _anchorDate.day + offsetDays);
 
     final todayOffset = _virtualCenterIndex * itemWidth;
     final scrollOffset = _dateStripScrollController.offset;
-    final isTodayInView = (todayOffset + 52.0 >= scrollOffset) && (todayOffset <= scrollOffset + screenWidth);
+    final isTodayInView = (todayOffset + 52.0 >= scrollOffset) && (todayOffset <= scrollOffset + viewportWidth);
 
     final monthChanged = visibleDate.month != _displayMonth.month || visibleDate.year != _displayMonth.year;
     final viewChanged = isTodayInView != _isTodayInView;
@@ -204,8 +204,8 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
     final daysDiff = CycleMath.daysBetween(_anchorDate, _focusedDate);
     final targetIndex = _virtualCenterIndex + daysDiff;
     const itemWidth = 60.0;
-    final screenWidth = MediaQuery.of(context).size.width - 52.0;
-    final targetOffset = (targetIndex * itemWidth) - (screenWidth / 2) + 26.0;
+    final viewportWidth = MediaQuery.of(context).size.width;
+    final targetOffset = (targetIndex * itemWidth) - (viewportWidth / 2) + 26.0;
 
     if (animate) {
       _dateStripScrollController.animateTo(
@@ -313,33 +313,36 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
           body: Stack(
             children: [
               SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 16),
+                padding: const EdgeInsets.symmetric(vertical: 16),
                 child: SafeArea(
                   top: false,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       // Horizontal Date Slider (Top Section)
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            DateFormat.yMMMM().format(_displayMonth).toUpperCase(),
-                            style: CircaColors.eyebrow.copyWith(fontSize: 12),
-                          ),
-                          if (!_isTodayInView || !_focusedDate.isAtSameMomentAs(today))
-                            GestureDetector(
-                              onTap: _resetToToday,
-                              child: const Text(
-                                "Back to Today",
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: CircaColors.clay,
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 26),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              DateFormat.yMMMM().format(_displayMonth).toUpperCase(),
+                              style: CircaColors.eyebrow.copyWith(fontSize: 12),
+                            ),
+                            if (!_isTodayInView || !_focusedDate.isAtSameMomentAs(today))
+                              GestureDetector(
+                                onTap: _resetToToday,
+                                child: const Text(
+                                  "Back to Today",
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: CircaColors.clay,
+                                  ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 10),
                       _buildHorizontalDateSlider(
@@ -352,7 +355,12 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
                       ),
                       const SizedBox(height: 24),
 
-                      // Header: Phase Information
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 26),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Header: Phase Information
                       Text("CYCLE DAY $dayInCycle", style: CircaColors.eyebrow),
                       const SizedBox(height: 8),
                       Text(
@@ -439,6 +447,9 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
                       // NOTES Section
                       _buildNotesSection(),
                       const SizedBox(height: 32),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -559,12 +570,14 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
   ) {
     return SizedBox(
       height: 66,
-      child: ListView.builder(
-        controller: _dateStripScrollController,
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        itemCount: _virtualTotalDays,
-        itemExtent: 60.0,
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+        child: ListView.builder(
+          controller: _dateStripScrollController,
+          scrollDirection: Axis.horizontal,
+          physics: const _DateStripSnapPhysics(),
+          itemCount: _virtualTotalDays,
+          itemExtent: 60.0,
         itemBuilder: (context, index) {
           final offsetDays = index - _virtualCenterIndex;
           final date = DateTime(_anchorDate.year, _anchorDate.month, _anchorDate.day + offsetDays);
@@ -645,6 +658,7 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
             ),
           );
         },
+        ),
       ),
     );
   }
@@ -1115,4 +1129,65 @@ class _NotesEditorSheetState extends State<_NotesEditorSheet> {
       ),
     );
   }
+}
+
+/// Snaps horizontal date strip scrolls so each day pill centers cleanly in the viewport.
+class _DateStripSnapPhysics extends BouncingScrollPhysics {
+  final double itemExtent;
+  final double pillHalfWidth;
+
+  const _DateStripSnapPhysics({
+    super.parent,
+    this.itemExtent = 60.0,
+    this.pillHalfWidth = 26.0,
+  });
+
+  @override
+  _DateStripSnapPhysics applyTo(ScrollPhysics? ancestor) {
+    return _DateStripSnapPhysics(
+      parent: buildParent(ancestor),
+      itemExtent: itemExtent,
+      pillHalfWidth: pillHalfWidth,
+    );
+  }
+
+  double _getTargetPixels(ScrollMetrics position, Tolerance tolerance, double velocity) {
+    final snapBase = -(position.viewportDimension / 2) + pillHalfWidth;
+    double page = (position.pixels - snapBase) / itemExtent;
+
+    if (velocity.abs() >= tolerance.velocity) {
+      final sim = super.createBallisticSimulation(position, velocity);
+      if (sim != null) {
+        page = (sim.x(2.0) - snapBase) / itemExtent;
+      } else {
+        page += velocity > 0 ? 0.5 : -0.5;
+      }
+    }
+
+    return (snapBase + page.roundToDouble() * itemExtent)
+        .clamp(position.minScrollExtent, position.maxScrollExtent);
+  }
+
+  @override
+  Simulation? createBallisticSimulation(ScrollMetrics position, double velocity) {
+    if ((velocity <= 0.0 && position.pixels <= position.minScrollExtent) ||
+        (velocity >= 0.0 && position.pixels >= position.maxScrollExtent)) {
+      return super.createBallisticSimulation(position, velocity);
+    }
+    final Tolerance tolerance = toleranceFor(position);
+    final double target = _getTargetPixels(position, tolerance, velocity);
+    if (target != position.pixels) {
+      return ScrollSpringSimulation(
+        spring,
+        position.pixels,
+        target,
+        velocity,
+        tolerance: tolerance,
+      );
+    }
+    return null;
+  }
+
+  @override
+  bool get allowImplicitScrolling => false;
 }
