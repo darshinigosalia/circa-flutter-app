@@ -109,7 +109,7 @@ class _ChartsCyclesTabState extends State<ChartsCyclesTab> {
                     children: [
                       const Divider(color: CircaColors.line, height: 1),
                       const SizedBox(height: 16),
-                      const Text("Symptoms logged", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: CircaColors.ink)),
+                      const Text("Tracked logs", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: CircaColors.ink)),
                       const SizedBox(height: 12),
                       _buildSymptomChips(cycle),
                       const SizedBox(height: 24),

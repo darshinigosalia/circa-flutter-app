@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 class CircaColors {
   static const Color bg = Color(0xFFF4F3F0);
+  static const Color warmCream = Color(0xFFF9F7F2);
   static const Color paper = Color(0xFFFFFEFB);
   static const Color ink = Color(0xFF2C2C29);
   static const Color muted = Color(0xFF8C8C85);
