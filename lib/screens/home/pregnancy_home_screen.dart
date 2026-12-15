@@ -56,14 +56,13 @@ class _PregnancyHomeScreenState extends State<PregnancyHomeScreen> {
         final daysToDue = PregnancyMath.getDaysToDue(dueDate, today);
         final months = PregnancyMath.getMonths(weeks);
         final trimester = PregnancyMath.getTrimester(weeks);
-        final logoAngle = PregnancyMath.getLogoAngle(elapsedDays);
 
         final monthLabel = months == 1 ? "1 month" : "$months months";
 
         return Scaffold(
           backgroundColor: CircaColors.bg,
           drawer: CircaDrawer(storage: widget.storage, activeRoute: 'Home'),
-          appBar: _buildAppBar(logoAngle),
+          appBar: _buildAppBar(0),
           body: Column(
             children: [
               Expanded(
@@ -79,29 +78,32 @@ class _PregnancyHomeScreenState extends State<PregnancyHomeScreen> {
                       const SizedBox(height: 6),
                       Text(
                         "About $monthLabel along. Congratulations; we'll walk this with you.",
-                        style: CircaColors.helpText,
+                        style: CircaColors.helpText.copyWith(color: const Color(0xFF5F5F59)),
                       ),
                       const SizedBox(height: 32),
                       
                       // Two pills side by side
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _buildSummaryPill(
-                              "LAST PERIOD",
-                              DateFormat("MMM d").format(lastPeriod),
-                              null,
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: _buildSummaryPill(
+                                "LAST PERIOD",
+                                DateFormat("MMM d").format(lastPeriod),
+                                null,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: _buildSummaryPill(
-                              "DUE DATE",
-                              DateFormat("MMM d").format(dueDate),
-                              "in $daysToDue days",
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _buildSummaryPill(
+                                "DUE DATE",
+                                DateFormat("MMM d").format(dueDate),
+                                "in $daysToDue days",
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 32),
                       
@@ -266,7 +268,7 @@ class _PregnancyHomeScreenState extends State<PregnancyHomeScreen> {
 
   Widget _buildSummaryPill(String eyebrow, String title, String? sub) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         color: CircaColors.paper,
         borderRadius: BorderRadius.circular(14),
@@ -274,13 +276,31 @@ class _PregnancyHomeScreenState extends State<PregnancyHomeScreen> {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.start,
         children: [
-          Text(eyebrow, style: CircaColors.eyebrow),
+          Text(
+            eyebrow,
+            style: CircaColors.eyebrow.copyWith(color: CircaColors.brandSage),
+          ),
           const SizedBox(height: 8),
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+          Text(
+            title,
+            style: const TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: 18,
+              color: CircaColors.ink,
+            ),
+          ),
           if (sub != null) ...[
-            const SizedBox(height: 2),
-            Text(sub, style: CircaColors.helpText.copyWith(fontSize: 14)),
+            const SizedBox(height: 4),
+            Text(
+              sub,
+              style: CircaColors.helpText.copyWith(
+                fontSize: 12,
+                height: 1.3,
+                color: const Color(0xFF5F5F59),
+              ),
+            ),
           ],
         ],
       ),
