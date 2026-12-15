@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../models/day_log.dart';
@@ -19,14 +20,12 @@ enum ChartTimeRange {
 class ChartsTrackedLogsTab extends StatefulWidget {
   final StorageService storage;
   final ChartMode? modeOverride;
-  final bool isUprightFallback;
   final MenopausePlaceholderConfig? menopausePlaceholder;
 
   const ChartsTrackedLogsTab({
     super.key,
     required this.storage,
     this.modeOverride,
-    this.isUprightFallback = false,
     this.menopausePlaceholder,
   });
 
@@ -35,8 +34,10 @@ class ChartsTrackedLogsTab extends StatefulWidget {
 }
 
 class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
-  static const double _yAxisWidth = 176.0;
-  static const double _dayColWidth = 58.0;
+  static const double _portraitYAxisWidth = 124.0;
+  static const double _landscapeYAxisWidth = 176.0;
+  static const double _portraitDayColWidth = 54.0;
+  static const double _landscapeDayColWidth = 58.0;
   static const double _rowHeight = 38.0;
   static const double _xAxisHeaderHeight = 48.0;
 
@@ -275,32 +276,79 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
       return true;
     }).toList();
 
-    return Container(
-      color: CircaColors.warmCream,
-      child: Stack(
-        children: [
-          Column(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isPortrait = constraints.maxHeight > constraints.maxWidth;
+        final yAxisWidth =
+            isPortrait ? _portraitYAxisWidth : _landscapeYAxisWidth;
+        final availableGridWidth =
+            math.max(0.0, constraints.maxWidth - yAxisWidth);
+        final double dayColWidth;
+        if (isPortrait) {
+          dayColWidth = _portraitDayColWidth;
+        } else if (days.isNotEmpty) {
+          dayColWidth = math.max(
+            _landscapeDayColWidth,
+            (availableGridWidth / days.length)
+                .clamp(_landscapeDayColWidth, 84.0),
+          );
+        } else {
+          dayColWidth = _landscapeDayColWidth;
+        }
+
+        return Container(
+          color: CircaColors.warmCream,
+          child: Stack(
             children: [
-              _buildTopControlBar(modeTrackers, visibleTrackers),
-              _buildSymbolLegendBar(visibleTrackers),
-              if (_showFilterDrawer) _buildFilterPanel(modeTrackers, days),
-              Expanded(
-                child: visibleTrackers.isEmpty
-                    ? _buildEmptyFilterState()
-                    : _buildMatrixChart(days, visibleTrackers),
+              Column(
+                children: [
+                  _buildTopControlBar(
+                    modeTrackers,
+                    visibleTrackers,
+                    isPortrait: isPortrait,
+                  ),
+                  _buildSymbolLegendBar(
+                    visibleTrackers,
+                    isPortrait: isPortrait,
+                  ),
+                  if (_showFilterDrawer)
+                    _buildFilterPanel(
+                      modeTrackers,
+                      days,
+                      isPortrait: isPortrait,
+                    ),
+                  Expanded(
+                    child: visibleTrackers.isEmpty
+                        ? _buildEmptyFilterState()
+                        : _buildMatrixChart(
+                            days,
+                            visibleTrackers,
+                            isPortrait: isPortrait,
+                            yAxisWidth: yAxisWidth,
+                            dayColWidth: dayColWidth,
+                          ),
+                  ),
+                ],
               ),
+              if (_selectedCell != null)
+                _buildInspectionCallout(
+                  _selectedCell!,
+                  maxWidth: isPortrait
+                      ? math.max(220.0, constraints.maxWidth - 32)
+                      : 320.0,
+                ),
             ],
           ),
-          if (_selectedCell != null) _buildInspectionCallout(_selectedCell!),
-        ],
-      ),
+        );
+      },
     );
   }
 
   Widget _buildTopControlBar(
     List<TrackerDefinition> modeTrackers,
-    List<TrackerDefinition> visibleTrackers,
-  ) {
+    List<TrackerDefinition> visibleTrackers, {
+    required bool isPortrait,
+  }) {
     final segments = <ButtonSegment<ChartTimeRange>>[
       if (_mode == ChartMode.cycle)
         const ButtonSegment(
@@ -321,138 +369,98 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
       ),
     ];
 
+    final segmentedButton = SegmentedButton<ChartTimeRange>(
+      segments: segments,
+      selected: {_timeRange},
+      showSelectedIcon: false,
+      onSelectionChanged: (set) {
+        final next = set.first;
+        if (next == ChartTimeRange.customRange) {
+          _pickDateRange();
+        } else {
+          setState(() {
+            _timeRange = next;
+            _selectedCell = null;
+          });
+        }
+      },
+      style: ButtonStyle(
+        visualDensity: VisualDensity.compact,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        textStyle: WidgetStateProperty.all(
+          TextStyle(
+            fontSize: isPortrait ? 11.5 : 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        backgroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return CircaColors.brandSage;
+          }
+          return CircaColors.paper;
+        }),
+        foregroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return Colors.white;
+          }
+          return CircaColors.ink;
+        }),
+        side: WidgetStateProperty.all(
+          const BorderSide(color: CircaColors.line),
+        ),
+      ),
+    );
+
+    final filterChip = FilterChip(
+      label: Text(
+        'Tracked logs (${visibleTrackers.length}/${modeTrackers.length})',
+        style: TextStyle(
+          fontSize: isPortrait ? 11.5 : 12,
+          fontWeight: FontWeight.w600,
+          color: _showFilterDrawer ? Colors.white : CircaColors.brandSage,
+        ),
+      ),
+      avatar: Icon(
+        Icons.tune,
+        size: 15,
+        color: _showFilterDrawer ? Colors.white : CircaColors.brandSage,
+      ),
+      selected: _showFilterDrawer,
+      showCheckmark: false,
+      onSelected: (val) => setState(() => _showFilterDrawer = val),
+      selectedColor: CircaColors.brandSage,
+      backgroundColor: CircaColors.paper,
+      side: const BorderSide(color: CircaColors.line),
+      visualDensity: VisualDensity.compact,
+    );
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(
+        horizontal: isPortrait ? 12 : 16,
+        vertical: 8,
+      ),
       decoration: const BoxDecoration(
         color: CircaColors.warmCream,
         border: Border(bottom: BorderSide(color: CircaColors.line, width: 1)),
       ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          return SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minWidth: constraints.maxWidth),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SegmentedButton<ChartTimeRange>(
-                        segments: segments,
-                        selected: {_timeRange},
-                        showSelectedIcon: false,
-                        onSelectionChanged: (set) {
-                          final next = set.first;
-                          if (next == ChartTimeRange.customRange) {
-                            _pickDateRange();
-                          } else {
-                            setState(() {
-                              _timeRange = next;
-                              _selectedCell = null;
-                            });
-                          }
-                        },
-                        style: ButtonStyle(
-                          visualDensity: VisualDensity.compact,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          textStyle: WidgetStateProperty.all(
-                            const TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.w600),
-                          ),
-                          backgroundColor:
-                              WidgetStateProperty.resolveWith((states) {
-                            if (states.contains(WidgetState.selected)) {
-                              return CircaColors.brandSage;
-                            }
-                            return CircaColors.paper;
-                          }),
-                          foregroundColor:
-                              WidgetStateProperty.resolveWith((states) {
-                            if (states.contains(WidgetState.selected)) {
-                              return Colors.white;
-                            }
-                            return CircaColors.ink;
-                          }),
-                          side: WidgetStateProperty.all(
-                            const BorderSide(color: CircaColors.line),
-                          ),
-                        ),
-                      ),
-                      if (_timeRange == ChartTimeRange.monthly) ...[
-                        const SizedBox(width: 8),
-                        _buildMonthStepper(),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(width: 12),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (widget.isUprightFallback)
-                        Container(
-                          margin: const EdgeInsets.only(right: 8),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: CircaColors.accentSoft,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                                color: CircaColors.brandSage
-                                    .withValues(alpha: 0.25)),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.screen_rotation_outlined,
-                                  size: 13, color: CircaColors.brandSage),
-                              SizedBox(width: 4),
-                              Text(
-                                'Landscape view',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: CircaColors.brandSage,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      FilterChip(
-                        label: Text(
-                          'Tracked logs (${visibleTrackers.length}/${modeTrackers.length})',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: _showFilterDrawer
-                                ? Colors.white
-                                : CircaColors.brandSage,
-                          ),
-                        ),
-                        avatar: Icon(
-                          Icons.tune,
-                          size: 15,
-                          color: _showFilterDrawer
-                              ? Colors.white
-                              : CircaColors.brandSage,
-                        ),
-                        selected: _showFilterDrawer,
-                        showCheckmark: false,
-                        onSelected: (val) =>
-                            setState(() => _showFilterDrawer = val),
-                        selectedColor: CircaColors.brandSage,
-                        backgroundColor: CircaColors.paper,
-                        side: const BorderSide(color: CircaColors.line),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              segmentedButton,
+              if (_timeRange == ChartTimeRange.monthly) _buildMonthStepper(),
+            ],
+          ),
+          filterChip,
+        ],
       ),
     );
   }
@@ -513,11 +521,14 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
     );
   }
 
-  Widget _buildSymbolLegendBar(List<TrackerDefinition> visibleTrackers) {
+  Widget _buildSymbolLegendBar(
+    List<TrackerDefinition> visibleTrackers, {
+    required bool isPortrait,
+  }) {
     if (visibleTrackers.isEmpty) return const SizedBox.shrink();
     return Container(
       height: 32,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: EdgeInsets.symmetric(horizontal: isPortrait ? 12 : 16),
       decoration: const BoxDecoration(
         color: CircaColors.paper,
         border: Border(bottom: BorderSide(color: CircaColors.line, width: 1)),
@@ -525,7 +536,7 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: visibleTrackers.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 14),
+        separatorBuilder: (_, _) => SizedBox(width: isPortrait ? 12 : 14),
         itemBuilder: (context, idx) {
           final tracker = visibleTrackers[idx];
           return Row(
@@ -554,11 +565,15 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
 
   Widget _buildFilterPanel(
     List<TrackerDefinition> modeTrackers,
-    List<ChartDayEntry> days,
-  ) {
+    List<ChartDayEntry> days, {
+    required bool isPortrait,
+  }) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      padding: EdgeInsets.symmetric(
+        horizontal: isPortrait ? 12 : 16,
+        vertical: 10,
+      ),
       decoration: const BoxDecoration(
         color: CircaColors.accentSoft,
         border: Border(bottom: BorderSide(color: CircaColors.line, width: 1)),
@@ -567,76 +582,91 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
+          Wrap(
+            spacing: 4,
+            runSpacing: 2,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Text(
-                'Filter tracked logs',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: CircaColors.brandSage,
-                ),
-              ),
-              const Spacer(),
-              TextButton(
-                onPressed: () {
-                  setState(() {
-                    _showActiveOnly = !_showActiveOnly;
-                  });
-                },
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                ),
+              const Padding(
+                padding: EdgeInsets.only(right: 8),
                 child: Text(
-                  _showActiveOnly ? 'Active in range: ON' : 'Active in range: OFF',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
+                  'Filter tracked logs',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
                     color: CircaColors.brandSage,
                   ),
                 ),
               ),
-              TextButton(
-                onPressed: () {
-                  setState(() {
-                    _enabledTrackerIds =
-                        modeTrackers.map((t) => t.id).toSet();
-                    _showActiveOnly = false;
-                  });
-                },
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                ),
-                child: const Text(
-                  'Show all',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: CircaColors.brandSage,
+              Wrap(
+                spacing: 2,
+                runSpacing: 2,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  TextButton(
+                    onPressed: () {
+                      setState(() {
+                        _showActiveOnly = !_showActiveOnly;
+                      });
+                    },
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    child: Text(
+                      _showActiveOnly
+                          ? 'Active in range: ON'
+                          : 'Active in range: OFF',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: CircaColors.brandSage,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              TextButton(
-                onPressed: () {
-                  setState(() {
-                    _enabledTrackerIds.clear();
-                    _selectedCell = null;
-                  });
-                },
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                ),
-                child: const Text(
-                  'Clear',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: CircaColors.muted,
+                  TextButton(
+                    onPressed: () {
+                      setState(() {
+                        _enabledTrackerIds =
+                            modeTrackers.map((t) => t.id).toSet();
+                        _showActiveOnly = false;
+                      });
+                    },
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    child: const Text(
+                      'Show all',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: CircaColors.brandSage,
+                      ),
+                    ),
                   ),
-                ),
+                  TextButton(
+                    onPressed: () {
+                      setState(() {
+                        _enabledTrackerIds.clear();
+                        _selectedCell = null;
+                      });
+                    },
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    child: const Text(
+                      'Clear',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: CircaColors.muted,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -726,9 +756,12 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
 
   Widget _buildMatrixChart(
     List<ChartDayEntry> days,
-    List<TrackerDefinition> visibleTrackers,
-  ) {
-    final gridWidth = days.length * _dayColWidth;
+    List<TrackerDefinition> visibleTrackers, {
+    required bool isPortrait,
+    required double yAxisWidth,
+    required double dayColWidth,
+  }) {
+    final gridWidth = days.length * dayColWidth;
     final todayNorm = _normalizeDate(AppClock.now());
 
     return GestureDetector(
@@ -746,9 +779,9 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
               children: [
                 // Top-left Y-axis header cell
                 Container(
-                  width: _yAxisWidth,
+                  width: yAxisWidth,
                   height: _xAxisHeaderHeight,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  padding: EdgeInsets.symmetric(horizontal: isPortrait ? 10 : 14),
                   alignment: Alignment.centerLeft,
                   decoration: const BoxDecoration(
                     color: CircaColors.warmCream,
@@ -757,10 +790,12 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
                       bottom: BorderSide(color: CircaColors.line, width: 1.5),
                     ),
                   ),
-                  child: const Text(
+                  child: Text(
                     'Tracked logs',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: isPortrait ? 11.5 : 12,
                       fontWeight: FontWeight.w700,
                       color: CircaColors.brandSage,
                       letterSpacing: 0.3,
@@ -779,7 +814,7 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
                         children: days.map((day) {
                           final isToday = day.date.isAtSameMomentAs(todayNorm);
                           return Container(
-                            width: _dayColWidth,
+                            width: dayColWidth,
                             height: _xAxisHeaderHeight,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
@@ -840,11 +875,16 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
                 children: [
                   // Pinned Left Y-axis Tracked Logs Column
                   SizedBox(
-                    width: _yAxisWidth,
+                    width: yAxisWidth,
                     child: Column(
                       children: [
                         for (int r = 0; r < visibleTrackers.length; r++)
-                          _buildYAxisCell(visibleTrackers[r], r),
+                          _buildYAxisCell(
+                            visibleTrackers[r],
+                            r,
+                            isPortrait: isPortrait,
+                            yAxisWidth: yAxisWidth,
+                          ),
                       ],
                     ),
                   ),
@@ -863,6 +903,7 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
                                 r,
                                 days,
                                 todayNorm,
+                                dayColWidth: dayColWidth,
                               ),
                           ],
                         ),
@@ -878,13 +919,18 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
     );
   }
 
-  Widget _buildYAxisCell(TrackerDefinition tracker, int rowIndex) {
+  Widget _buildYAxisCell(
+    TrackerDefinition tracker,
+    int rowIndex, {
+    required bool isPortrait,
+    required double yAxisWidth,
+  }) {
     final bg =
         rowIndex.isEven ? CircaColors.warmCream : const Color(0xFFF3F0E8);
     return Container(
-      width: _yAxisWidth,
+      width: yAxisWidth,
       height: _rowHeight,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: EdgeInsets.symmetric(horizontal: isPortrait ? 8 : 12),
       decoration: BoxDecoration(
         color: bg,
         border: const Border(
@@ -897,16 +943,17 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
           TrackerSymbolWidget(
             shape: tracker.shape,
             color: tracker.color,
-            size: 16,
+            size: isPortrait ? 14 : 16,
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: isPortrait ? 6 : 8),
           Expanded(
             child: Text(
               tracker.label,
-              maxLines: 1,
+              maxLines: isPortrait ? 2 : 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 12,
+              style: TextStyle(
+                fontSize: isPortrait ? 11 : 12,
+                height: 1.15,
                 fontWeight: FontWeight.w600,
                 color: CircaColors.ink,
               ),
@@ -921,10 +968,12 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
     TrackerDefinition tracker,
     int rowIndex,
     List<ChartDayEntry> days,
-    DateTime todayNorm,
-  ) {
+    DateTime todayNorm, {
+    required double dayColWidth,
+  }) {
     final rowBg =
         rowIndex.isEven ? CircaColors.warmCream : const Color(0xFFF3F0E8);
+    final isBbtRow = tracker.id == 'basal_body_temp';
 
     return SizedBox(
       height: _rowHeight,
@@ -937,7 +986,7 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
               _selectedCell!.day.date.isAtSameMomentAs(day.date);
 
           return Container(
-            width: _dayColWidth,
+            width: dayColWidth,
             height: _rowHeight,
             decoration: BoxDecoration(
               color: isSelected
@@ -967,23 +1016,51 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
                       });
                     },
                     child: Center(
-                      child: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: isSelected
-                            ? BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: CircaColors.brandSage,
-                                  width: 1.5,
+                      child: isBbtRow
+                          ? Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 3,
+                              ),
+                              decoration: isSelected
+                                  ? BoxDecoration(
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: CircaColors.brandSage,
+                                        width: 1.5,
+                                      ),
+                                    )
+                                  : null,
+                              child: Text(
+                                detail,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF3B5247),
+                                  fontFeatures: [FontFeature.tabularFigures()],
                                 ),
-                              )
-                            : null,
-                        child: TrackerSymbolWidget(
-                          shape: tracker.shape,
-                          color: tracker.color,
-                          size: 17,
-                        ),
-                      ),
+                              ),
+                            )
+                          : Container(
+                              padding: const EdgeInsets.all(4),
+                              decoration: isSelected
+                                  ? BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: CircaColors.brandSage,
+                                        width: 1.5,
+                                      ),
+                                    )
+                                  : null,
+                              child: TrackerSymbolWidget(
+                                shape: tracker.shape,
+                                color: tracker.color,
+                                size: 17,
+                              ),
+                            ),
                     ),
                   ),
           );
@@ -992,7 +1069,10 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
     );
   }
 
-  Widget _buildInspectionCallout(SelectedCellInspection inspection) {
+  Widget _buildInspectionCallout(
+    SelectedCellInspection inspection, {
+    required double maxWidth,
+  }) {
     return Positioned(
       right: 16,
       bottom: 12,
@@ -1001,7 +1081,7 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
         borderRadius: BorderRadius.circular(14),
         color: CircaColors.paper,
         child: Container(
-          constraints: const BoxConstraints(maxWidth: 300),
+          constraints: BoxConstraints(maxWidth: maxWidth),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
             color: CircaColors.paper,

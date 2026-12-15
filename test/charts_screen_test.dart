@@ -98,7 +98,7 @@ void main() {
 
   group('ChartsScreen Widget Behavior', () {
     testWidgets(
-        'Locks orientation to landscape on enter and restores portrait on dispose',
+        'Does not lock orientation on enter or dispose',
         (tester) async {
       final orientationCalls = <List<String>>[];
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -119,7 +119,7 @@ void main() {
         ));
       });
 
-      await tester.binding.setSurfaceSize(const Size(844, 390));
+      await tester.binding.setSurfaceSize(const Size(390, 844));
       await tester.pumpWidget(
         MaterialApp(
           home: ChartsScreen(storage: storage),
@@ -127,39 +127,32 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(orientationCalls, isNotEmpty);
-      expect(
-        orientationCalls.first,
-        containsAll([
-          'DeviceOrientation.landscapeLeft',
-          'DeviceOrientation.landscapeRight',
-        ]),
-      );
+      expect(orientationCalls, isEmpty);
 
-      // Pop / unmount to verify portrait restoration
       await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
       await tester.pumpAndSettle();
 
-      expect(
-        orientationCalls.last,
-        containsAll([
-          'DeviceOrientation.portraitUp',
-          'DeviceOrientation.portraitDown',
-        ]),
-      );
+      expect(orientationCalls, isEmpty);
 
       tester.binding.defaultBinaryMessenger
           .setMockMethodCallHandler(SystemChannels.platform, null);
+      await tester.binding.setSurfaceSize(null);
     });
 
     testWidgets(
-        'Adapts upright viewport to landscape with RotatedBox and shows orientation hint',
+        'Renders natively in portrait with compact sticky Tracked logs column and no overflow',
         (tester) async {
       await tester.runAsync(() async {
         await storage.saveProfile(UserProfile(
           cycleType: CycleType.periods,
           lastPeriod: DateTime(2026, 12, 1),
           showFertility: false,
+        ));
+        await storage.saveLog(DayLog(
+          date: DateTime(2026, 12, 4),
+          loggedAt: fixedNow,
+          basalBodyTemperature: 98.4,
+          symptoms: const {'Cramps': 'Mild'},
         ));
       });
 
@@ -172,8 +165,70 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byType(RotatedBox), findsOneWidget);
-      expect(find.text('Landscape view'), findsOneWidget);
+      expect(find.byType(RotatedBox), findsNothing);
+      expect(find.text('Landscape view'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      // Compact sticky Tracked logs column (~115-130px wide)
+      final stickyYAxis = find.byWidgetPredicate(
+        (w) => w is SizedBox && w.width == 124.0,
+      );
+      expect(stickyYAxis, findsOneWidget);
+
+      // Open filter drawer in portrait and verify no overflow
+      await tester.tap(find.textContaining('Tracked logs ('));
+      await tester.pumpAndSettle();
+      expect(find.text('Filter tracked logs'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.binding.setSurfaceSize(null);
+    });
+
+    testWidgets(
+        'Basal Body Temp renders logged temperature in cell, keeps thermometer on label/legend, and supports tap inspection',
+        (tester) async {
+      await tester.runAsync(() async {
+        await storage.saveProfile(UserProfile(
+          cycleType: CycleType.periods,
+          lastPeriod: DateTime(2026, 12, 1),
+          showFertility: false,
+        ));
+        await storage.saveLog(DayLog(
+          date: DateTime(2026, 12, 4),
+          loggedAt: fixedNow,
+          basalBodyTemperature: 98.4,
+        ));
+      });
+
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChartsScreen(storage: storage),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Thermometer symbol appears only in legend + Y-axis (2 times), not in grid cell
+      final bbtSymbols = find.byWidgetPredicate(
+        (w) =>
+            w is TrackerSymbolWidget &&
+            w.shape == TrackerSymbolShape.basalBodyTemp,
+      );
+      expect(bbtSymbols, findsNWidgets(2));
+
+      // Logged temperature value is rendered directly inside the cell
+      final tempCellText = find.text('98.4°');
+      expect(tempCellText, findsOneWidget);
+
+      // Scroll horizontally to bring the cell into view and tap it
+      await tester.ensureVisible(tempCellText);
+      await tester.pumpAndSettle();
+      await tester.tap(tempCellText);
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Dec 4'), findsOneWidget);
+      // One in cell, one in callout
+      expect(find.text('98.4°'), findsNWidgets(2));
 
       await tester.binding.setSurfaceSize(null);
     });

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../models/cycle_type.dart';
 import '../../models/pregnancy_outcome.dart';
 import '../../services/storage_service.dart';
@@ -10,7 +9,7 @@ import 'charts_cycles_tab.dart';
 import 'charts_medications_tab.dart';
 import 'charts_tracked_logs_tab.dart';
 
-class ChartsScreen extends StatefulWidget {
+class ChartsScreen extends StatelessWidget {
   final StorageService storage;
   final ChartMode? modeOverride;
   final MenopausePlaceholderConfig? menopausePlaceholder;
@@ -23,33 +22,9 @@ class ChartsScreen extends StatefulWidget {
   });
 
   @override
-  State<ChartsScreen> createState() => _ChartsScreenState();
-}
-
-class _ChartsScreenState extends State<ChartsScreen> {
-  @override
-  void initState() {
-    super.initState();
-    SystemChrome.setPreferredOrientations(const [
-      DeviceOrientation.landscapeLeft,
-      DeviceOrientation.landscapeRight,
-    ]);
-  }
-
-  @override
-  void dispose() {
-    SystemChrome.setPreferredOrientations(const [
-      DeviceOrientation.portraitUp,
-      DeviceOrientation.portraitDown,
-    ]);
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final profile = widget.storage.profile;
-    final chartMode =
-        resolveChartMode(profile, override: widget.modeOverride);
+    final profile = storage.profile;
+    final chartMode = resolveChartMode(profile, override: modeOverride);
     final isPregnant = chartMode == ChartMode.pregnancy;
     final isPostpartumOrRecovery =
         profile?.pregnancyOutcome == PregnancyOutcome.postpartum ||
@@ -57,77 +32,64 @@ class _ChartsScreenState extends State<ChartsScreen> {
     final isNoPeriods = profile?.cycleType == CycleType.noPeriods &&
         !isPregnant &&
         !isPostpartumOrRecovery;
-    final hasMeds = widget.storage.getAllMedications().isNotEmpty;
+    final hasMeds = storage.getAllMedications().isNotEmpty;
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isUpright = constraints.maxHeight > constraints.maxWidth;
+    final trackedLogsView = ChartsTrackedLogsTab(
+      storage: storage,
+      modeOverride: modeOverride,
+      menopausePlaceholder: menopausePlaceholder,
+    );
 
-        final trackedLogsView = ChartsTrackedLogsTab(
-          storage: widget.storage,
-          modeOverride: widget.modeOverride,
-          isUprightFallback: isUpright,
-          menopausePlaceholder: widget.menopausePlaceholder,
-        );
+    List<Tab> tabs = [];
+    List<Widget> views = [];
 
-        List<Tab> tabs = [];
-        List<Widget> views = [];
+    if (chartMode == ChartMode.menopause) {
+      tabs = const [Tab(text: 'Tracked logs')];
+      views = [trackedLogsView];
+    } else if (isPregnant) {
+      tabs = const [Tab(text: 'Tracked logs'), Tab(text: 'Medications')];
+      views = [trackedLogsView, ChartsMedicationsTab(storage: storage)];
+    } else if (isNoPeriods || isPostpartumOrRecovery) {
+      if (hasMeds || (profile?.trackMeds == true)) {
+        tabs = const [Tab(text: 'Tracked logs'), Tab(text: 'Medications')];
+        views = [trackedLogsView, ChartsMedicationsTab(storage: storage)];
+      } else {
+        tabs = const [Tab(text: 'Tracked logs')];
+        views = [trackedLogsView];
+      }
+    } else {
+      tabs = const [Tab(text: 'Tracked logs'), Tab(text: 'Cycles')];
+      views = [trackedLogsView, ChartsCyclesTab(storage: storage)];
+    }
 
-        if (chartMode == ChartMode.menopause) {
-          tabs = const [Tab(text: 'Tracked logs')];
-          views = [trackedLogsView];
-        } else if (isPregnant) {
-          tabs = const [Tab(text: 'Tracked logs'), Tab(text: 'Medications')];
-          views = [trackedLogsView, ChartsMedicationsTab(storage: widget.storage)];
-        } else if (isNoPeriods || isPostpartumOrRecovery) {
-          if (hasMeds || (profile?.trackMeds == true)) {
-            tabs = const [Tab(text: 'Tracked logs'), Tab(text: 'Medications')];
-            views = [trackedLogsView, ChartsMedicationsTab(storage: widget.storage)];
-          } else {
-            tabs = const [Tab(text: 'Tracked logs')];
-            views = [trackedLogsView];
-          }
-        } else {
-          tabs = const [Tab(text: 'Tracked logs'), Tab(text: 'Cycles')];
-          views = [trackedLogsView, ChartsCyclesTab(storage: widget.storage)];
-        }
+    if (tabs.length == 1) {
+      return Scaffold(
+        backgroundColor: CircaColors.warmCream,
+        appBar: _buildAppBar(context),
+        body: views[0],
+      );
+    }
 
-        final Widget content = tabs.length == 1
-            ? Scaffold(
-                backgroundColor: CircaColors.warmCream,
-                appBar: _buildAppBar(context),
-                body: views[0],
-              )
-            : DefaultTabController(
-                length: tabs.length,
-                child: Scaffold(
-                  backgroundColor: CircaColors.warmCream,
-                  appBar: _buildAppBar(
-                    context,
-                    bottom: TabBar(
-                      labelColor: CircaColors.brandSage,
-                      unselectedLabelColor: CircaColors.muted,
-                      indicatorColor: CircaColors.brandSage,
-                      indicatorWeight: 3,
-                      labelStyle: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                      ),
-                      tabs: tabs,
-                    ),
-                  ),
-                  body: TabBarView(children: views),
-                ),
-              );
-
-        if (isUpright) {
-          return RotatedBox(
-            quarterTurns: 1,
-            child: content,
-          );
-        }
-        return content;
-      },
+    return DefaultTabController(
+      length: tabs.length,
+      child: Scaffold(
+        backgroundColor: CircaColors.warmCream,
+        appBar: _buildAppBar(
+          context,
+          bottom: TabBar(
+            labelColor: CircaColors.brandSage,
+            unselectedLabelColor: CircaColors.muted,
+            indicatorColor: CircaColors.brandSage,
+            indicatorWeight: 3,
+            labelStyle: const TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: 14,
+            ),
+            tabs: tabs,
+          ),
+        ),
+        body: TabBarView(children: views),
+      ),
     );
   }
 
