@@ -6,7 +6,7 @@ import '../../utils/pregnancy_math.dart';
 import '../../models/onboarding_data.dart';
 import '../common/components.dart';
 import '../track/track_hub_screen.dart';
-import '../common/coming_soon_screen.dart';
+import '../track/med_track_screen.dart';
 import '../onboarding/gestation_date_screen.dart';
 import '../charts/charts_screen.dart';
 import '../common/circa_drawer.dart';
@@ -112,13 +112,17 @@ class _PregnancyHomeScreenState extends State<PregnancyHomeScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text("UPCOMING", style: CircaColors.eyebrow),
-                          TextButton(
+                          IconButton(
                             onPressed: () {
                               Navigator.of(context).push(
-                                MaterialPageRoute(builder: (_) => const ComingSoonScreen()),
+                                MaterialPageRoute(builder: (_) => MedTrackScreen(storage: widget.storage)),
                               );
                             },
-                            child: const Text("Manage", style: TextStyle(color: CircaColors.muted, fontSize: 14, fontWeight: FontWeight.w600)),
+                            icon: const Icon(Icons.add, color: CircaColors.muted, size: 20),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            visualDensity: VisualDensity.compact,
+                            tooltip: "Manage medications and appointments",
                           ),
                         ],
                       ),
