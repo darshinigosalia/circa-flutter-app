@@ -2,6 +2,8 @@
 
 Circa is a private, offline-first Flutter application designed for menstrual cycle tracking, pregnancy tracking, postpartum recovery, and reproductive health management. Circa is built with a strict **zero-cloud, privacy-by-design** philosophy: all health data remains exclusively on the user's device in local storage with biometric lock and stealth disguise capabilities.
 
+> For a full reference of domain terminology and app concepts (periods, cycles, phases, anchors, lochia, etc.), see [GLOSSARY.md](GLOSSARY.md).
+
 ---
 
 ## Table of Contents
