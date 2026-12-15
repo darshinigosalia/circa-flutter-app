@@ -112,17 +112,11 @@ class _PregnancyHomeScreenState extends State<PregnancyHomeScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text("UPCOMING", style: CircaColors.eyebrow),
-                          IconButton(
-                            onPressed: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(builder: (_) => MedTrackScreen(storage: widget.storage)),
-                              );
-                            },
-                            icon: const Icon(Icons.add, color: CircaColors.muted, size: 20),
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(),
-                            visualDensity: VisualDensity.compact,
+                          _UpcomingAddButton(
                             tooltip: "Manage medications and appointments",
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => MedTrackScreen(storage: widget.storage)),
+                            ),
                           ),
                         ],
                       ),
@@ -368,6 +362,105 @@ class _PregnancyHomeScreenState extends State<PregnancyHomeScreen> {
           if (appt.isReminderEnabled)
             const Icon(Icons.notifications_active, size: 14, color: CircaColors.clay),
         ],
+      ),
+    );
+  }
+}
+
+class _UpcomingAddButton extends StatefulWidget {
+  final Future<void> Function() onPressed;
+  final String tooltip;
+
+  const _UpcomingAddButton({
+    required this.onPressed,
+    required this.tooltip,
+  });
+
+  @override
+  State<_UpcomingAddButton> createState() => _UpcomingAddButtonState();
+}
+
+class _UpcomingAddButtonState extends State<_UpcomingAddButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _scaleAnimation;
+  late final Animation<double> _opacityAnimation;
+  bool _isHandlingTap = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 160),
+    );
+    final curved = CurvedAnimation(
+      parent: _controller,
+      curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+    );
+    _scaleAnimation = Tween<double>(begin: 0.65, end: 1.0).animate(curved);
+    _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(curved);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleTap() async {
+    if (_isHandlingTap) return;
+    _isHandlingTap = true;
+    try {
+      await _controller.forward(from: 0.0);
+      if (!mounted) return;
+      await widget.onPressed();
+    } finally {
+      if (mounted) {
+        _controller.reset();
+        _isHandlingTap = false;
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: widget.tooltip,
+      child: Semantics(
+        button: true,
+        label: widget.tooltip,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _handleTap,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                FadeTransition(
+                  opacity: _opacityAnimation,
+                  child: ScaleTransition(
+                    scale: _scaleAnimation,
+                    child: Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: const Color(0xFFC8C6C0),
+                          width: 1.5,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const Icon(Icons.add, color: CircaColors.muted, size: 20),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
