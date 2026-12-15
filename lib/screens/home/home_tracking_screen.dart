@@ -114,19 +114,32 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
 
         // Appointments
         for (var appt in allAppts) {
-          final apptNormalized = DateTime(appt.date.year, appt.date.month, appt.date.day);
-          final timeStr = appt.time != null ? _normalizeTime(appt.time!) : 'No time';
-          
-          if (apptNormalized.isAtSameMomentAs(today)) {
-            todayItems.add(ScheduleItem(
-              id: appt.id, isMedication: false, name: appt.name, 
-              timeText: timeStr, hasReminder: appt.isReminderEnabled, date: apptNormalized
-            ));
-          } else if (apptNormalized.isAfter(today)) {
-            upcomingItems.add(ScheduleItem(
-              id: appt.id, isMedication: false, name: appt.name, 
-              timeText: timeStr, hasReminder: appt.isReminderEnabled, date: apptNormalized
-            ));
+          final baseTimeStr = appt.time != null ? _normalizeTime(appt.time!) : 'No time';
+          final displayTimeStr = appt.isRecurring
+              ? '$baseTimeStr · ${appt.repeatLabel}'
+              : baseTimeStr;
+          final occurrences = appt.upcomingOccurrences(fromDate: today, limit: 5);
+
+          for (final occ in occurrences) {
+            if (occ.isAtSameMomentAs(today)) {
+              todayItems.add(ScheduleItem(
+                id: appt.id,
+                isMedication: false,
+                name: appt.name,
+                timeText: displayTimeStr,
+                hasReminder: appt.isReminderEnabled,
+                date: occ,
+              ));
+            } else if (occ.isAfter(today)) {
+              upcomingItems.add(ScheduleItem(
+                id: appt.id,
+                isMedication: false,
+                name: appt.name,
+                timeText: displayTimeStr,
+                hasReminder: appt.isReminderEnabled,
+                date: occ,
+              ));
+            }
           }
         }
 
@@ -134,7 +147,19 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
         for (var med in allMeds) {
           if (med.frequency == 'as_needed') continue;
 
-          final timesStr = med.times.isEmpty ? 'No time' : med.times.map(_normalizeTime).join(', ');
+          final baseTimes = med.times.isEmpty
+              ? 'No time'
+              : med.times.map(_normalizeTime).join(', ');
+          final reminderSuffix = (med.isReminderEnabled &&
+                  med.reminderMode == 'minutesBefore' &&
+                  med.reminderMinutesBefore > 0 &&
+                  med.times.isNotEmpty)
+              ? ' (${med.reminderMinutesBefore}m before)'
+              : '';
+          final dosagePrefix = med.dosage.trim().isNotEmpty
+              ? '${med.dosage.trim()} · '
+              : '';
+          final timesStr = '$dosagePrefix$baseTimes$reminderSuffix';
           
           bool isDueToday = false;
           DateTime? nextOccurrence;

@@ -326,7 +326,19 @@ class _PregnancyHomeScreenState extends State<PregnancyHomeScreen> {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(med.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(med.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                if (med.formatSummary().isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    med.formatSummary(),
+                    style: CircaColors.helpText.copyWith(fontSize: 12),
+                  ),
+                ],
+              ],
+            ),
           ),
           if (med.isReminderEnabled)
             const Icon(Icons.notifications_active, size: 14, color: CircaColors.clay),
@@ -357,7 +369,17 @@ class _PregnancyHomeScreenState extends State<PregnancyHomeScreen> {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(appt.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(appt.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                const SizedBox(height: 2),
+                Text(
+                  appt.formatSummary(),
+                  style: CircaColors.helpText.copyWith(fontSize: 12),
+                ),
+              ],
+            ),
           ),
           if (appt.isReminderEnabled)
             const Icon(Icons.notifications_active, size: 14, color: CircaColors.clay),

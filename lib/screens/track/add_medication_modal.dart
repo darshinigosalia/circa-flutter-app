@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../theme/colors.dart';
 import '../../models/medication.dart';
 import '../../services/storage_service.dart';
@@ -15,38 +16,67 @@ class AddMedicationModal extends StatefulWidget {
 }
 
 class _AddMedicationModalState extends State<AddMedicationModal> {
+  static const List<int> _quickMinuteOptions = [5, 10, 15, 30];
+
   final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _dosageController = TextEditingController();
+  final TextEditingController _customMinutesController = TextEditingController();
+
   String _frequency = 'everyday'; // 'everyday', 'every_week', 'specific_days', 'as_needed'
   final Set<int> _specificDays = {}; // 1..7 for Mon..Sun
   List<TimeOfDay> _selectedTimes = [const TimeOfDay(hour: 8, minute: 0)];
   bool _isReminderEnabled = false;
+  String _reminderMode = 'atTime'; // 'atTime' | 'minutesBefore'
+  int _reminderMinutesBefore = 15;
   String? _errorText;
+  String? _reminderErrorText;
 
   @override
   void initState() {
     super.initState();
     if (widget.medication != null) {
-      _nameController.text = widget.medication!.name;
-      _frequency = widget.medication!.frequency;
-      _specificDays.addAll(widget.medication!.specificDays);
-      _isReminderEnabled = widget.medication!.isReminderEnabled;
-      
-      if (widget.medication!.times.isNotEmpty) {
-        _selectedTimes = widget.medication!.times.map((t) {
+      final med = widget.medication!;
+      _nameController.text = med.name;
+      _dosageController.text = med.dosage;
+      _frequency = med.frequency;
+      _specificDays.addAll(med.specificDays);
+      _isReminderEnabled = med.isReminderEnabled;
+      _reminderMode = med.reminderMode == 'minutesBefore' ? 'minutesBefore' : 'atTime';
+      _reminderMinutesBefore = med.reminderMinutesBefore > 0 ? med.reminderMinutesBefore : 15;
+
+      if (med.times.isNotEmpty) {
+        final parsed = <TimeOfDay>[];
+        for (final t in med.times) {
           final parts = t.split(':');
-          return TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1]));
-        }).toList();
+          if (parts.length == 2) {
+            final h = int.tryParse(parts[0]);
+            final m = int.tryParse(parts[1]);
+            if (h != null && m != null) {
+              parsed.add(TimeOfDay(hour: h, minute: m));
+            }
+          }
+        }
+        if (parsed.isNotEmpty) {
+          _selectedTimes = parsed;
+        }
       }
     }
+    _customMinutesController.text = _reminderMinutesBefore.toString();
   }
 
   @override
   void dispose() {
     _nameController.dispose();
+    _dosageController.dispose();
+    _customMinutesController.dispose();
     super.dispose();
   }
 
-  void _save() {
+  String _toHhmm(TimeOfDay t) {
+    return "${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}";
+  }
+
+  Future<void> _save() async {
     final name = _nameController.text.trim();
     if (name.isEmpty) {
       setState(() => _errorText = "Please enter a medication name.");
@@ -56,25 +86,45 @@ class _AddMedicationModalState extends State<AddMedicationModal> {
       setState(() => _errorText = "Please select at least one day.");
       return;
     }
-    
-    // Clear error
-    setState(() => _errorText = null);
 
-    final List<String> formattedTimes = _frequency == 'as_needed' 
-        ? [] 
-        : _selectedTimes.map((t) => "${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}").toList();
+    int minutesBefore = _reminderMinutesBefore;
+    if (_isReminderEnabled && _reminderMode == 'minutesBefore') {
+      final parsed = int.tryParse(_customMinutesController.text.trim());
+      if (parsed == null || parsed <= 0) {
+        setState(() => _reminderErrorText = "Enter 1 or more minutes.");
+        return;
+      }
+      minutesBefore = parsed;
+    }
+
+    // Clear errors
+    setState(() {
+      _errorText = null;
+      _reminderErrorText = null;
+    });
+
+    final List<String> formattedTimes = _frequency == 'as_needed'
+        ? []
+        : _selectedTimes.map(_toHhmm).toList();
+
+    final sortedDays = _specificDays.toList()..sort();
 
     final med = Medication(
       id: widget.medication?.id ?? AppClock.now().millisecondsSinceEpoch.toString(),
       name: name,
+      dosage: _dosageController.text.trim(),
       frequency: _frequency,
-      specificDays: _frequency == 'specific_days' ? _specificDays.toList() : [],
+      specificDays: _frequency == 'specific_days' ? sortedDays : [],
       times: formattedTimes,
       isReminderEnabled: _isReminderEnabled,
+      reminderMode: _reminderMode,
+      reminderMinutesBefore: minutesBefore,
     );
 
-    widget.storage.saveMedication(med);
-    Navigator.of(context).pop(true);
+    await widget.storage.saveMedication(med);
+    if (mounted) {
+      Navigator.of(context).pop(true);
+    }
   }
 
   Future<void> _pickTime(int index) async {
@@ -102,6 +152,53 @@ class _AddMedicationModalState extends State<AddMedicationModal> {
     }
   }
 
+  InputDecoration _roundedInputDecoration({
+    String? labelText,
+    String? hintText,
+    String? errorText,
+    String? suffixText,
+  }) {
+    return InputDecoration(
+      labelText: labelText,
+      hintText: hintText,
+      hintStyle: const TextStyle(color: CircaColors.muted, fontSize: 14),
+      labelStyle: const TextStyle(color: CircaColors.muted),
+      suffixText: suffixText,
+      suffixStyle: const TextStyle(color: CircaColors.muted, fontWeight: FontWeight.w500),
+      filled: true,
+      fillColor: CircaColors.bg,
+      errorText: errorText,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: CircaColors.brandSage, width: 1.5),
+      ),
+    );
+  }
+
+  String _buildReminderPreviewText() {
+    if (_frequency == 'as_needed' || _selectedTimes.isEmpty) {
+      return '';
+    }
+    if (_reminderMode == 'atTime') {
+      final formatted = _selectedTimes
+          .map((t) => Medication.formatTimeString(_toHhmm(t)))
+          .join(', ');
+      return 'Notifies at $formatted';
+    }
+    final offset = _reminderMinutesBefore > 0 ? _reminderMinutesBefore : 0;
+    final previews = _selectedTimes.map((t) {
+      final hhmm = _toHhmm(t);
+      final scheduled = Medication.formatTimeString(hhmm);
+      final reminder = Medication.formatTimeString(hhmm, subtractMinutes: offset);
+      return '$scheduled → $reminder';
+    }).join('  ·  ');
+    return previews;
+  }
+
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.medication != null;
@@ -119,122 +216,145 @@ class _AddMedicationModalState extends State<AddMedicationModal> {
       ),
       child: SingleChildScrollView(
         child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: CircaColors.line,
-                borderRadius: BorderRadius.circular(2),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: CircaColors.line,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(isEditing ? "Save changes" : "Add medication", style: CircaColors.title.copyWith(fontSize: 20)),
-              IconButton(
-                icon: const Icon(Icons.close),
-                onPressed: () => Navigator.pop(context),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          
-          TextField(
-            controller: _nameController,
-            decoration: InputDecoration(
-              labelText: "Medication name",
-              labelStyle: const TextStyle(color: CircaColors.muted),
-              filled: true,
-              fillColor: CircaColors.bg,
-              errorText: _errorText,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  isEditing ? "Save changes" : "Add medication",
+                  style: CircaColors.title.copyWith(fontSize: 20),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 24),
-          
-          const Text("FREQUENCY", style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: CircaColors.muted)),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _buildFreqChip("Everyday", 'everyday'),
-              _buildFreqChip("Every Week", 'every_week'),
-              _buildFreqChip("Specific Days", 'specific_days'),
-              _buildFreqChip("As Needed", 'as_needed'),
-            ],
-          ),
-          
-          AnimatedSize(
-            duration: const Duration(milliseconds: 250),
-            child: _frequency == 'specific_days' 
-              ? Padding(
-                  padding: const EdgeInsets.only(top: 16),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: ["M", "T", "W", "Th", "F", "Sa", "Su"].asMap().entries.map((entry) {
-                      final dayIndex = entry.key + 1; // 1..7
-                      final isSelected = _specificDays.contains(dayIndex);
-                      return ChoiceChip(
-                        label: Text(entry.value),
-                        selected: isSelected,
-                        onSelected: (selected) {
-                          setState(() {
-                            if (selected) {
-                              _specificDays.add(dayIndex);
-                            } else {
-                              _specificDays.remove(dayIndex);
-                            }
-                          });
-                        },
-                        selectedColor: CircaColors.accentSoft,
-                        backgroundColor: CircaColors.bg,
-                        labelStyle: TextStyle(
-                          color: isSelected ? CircaColors.accentDeep : CircaColors.ink,
-                          fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                        ),
-                        side: BorderSide(color: isSelected ? CircaColors.accentDeep : CircaColors.line),
-                      );
-                    }).toList(),
-                  ),
-                )
-              : const SizedBox.shrink(),
-          ),
-          
-          const SizedBox(height: 24),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text("Reminder", style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-              Switch(
-                value: _isReminderEnabled,
-                onChanged: (val) => setState(() => _isReminderEnabled = val),
-                activeTrackColor: CircaColors.clay.withValues(alpha: 0.3),
-                activeThumbColor: CircaColors.clay,
+            const SizedBox(height: 20),
+
+            TextField(
+              controller: _nameController,
+              decoration: _roundedInputDecoration(
+                labelText: "Medication name",
+                errorText: _errorText,
               ),
-            ],
-          ),
-          
-          AnimatedSize(
-            duration: const Duration(milliseconds: 250),
-            child: _frequency != 'as_needed'
-              ? Opacity(
-                  opacity: _isReminderEnabled ? 1.0 : 0.5,
-                  child: IgnorePointer(
-                    ignoring: !_isReminderEnabled,
-                    child: Padding(
+            ),
+            const SizedBox(height: 20),
+
+            const Text(
+              "AMOUNT",
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: CircaColors.muted,
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _dosageController,
+              decoration: _roundedInputDecoration(
+                hintText: "e.g., 1 tablet or 500 mg",
+              ),
+            ),
+            const SizedBox(height: 24),
+
+            const Text(
+              "FREQUENCY",
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: CircaColors.muted,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _buildFreqChip("Everyday", 'everyday'),
+                _buildFreqChip("Every Week", 'every_week'),
+                _buildFreqChip("Specific Days", 'specific_days'),
+                _buildFreqChip("As Needed", 'as_needed'),
+              ],
+            ),
+
+            AnimatedSize(
+              duration: const Duration(milliseconds: 250),
+              child: _frequency == 'specific_days'
+                  ? Padding(
                       padding: const EdgeInsets.only(top: 16),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: ["M", "T", "W", "Th", "F", "Sa", "Su"]
+                            .asMap()
+                            .entries
+                            .map((entry) {
+                          final dayIndex = entry.key + 1; // 1..7
+                          final isSelected = _specificDays.contains(dayIndex);
+                          return ChoiceChip(
+                            label: Text(entry.value),
+                            selected: isSelected,
+                            onSelected: (selected) {
+                              setState(() {
+                                if (selected) {
+                                  _specificDays.add(dayIndex);
+                                } else {
+                                  _specificDays.remove(dayIndex);
+                                }
+                              });
+                            },
+                            selectedColor: CircaColors.accentSoft,
+                            backgroundColor: CircaColors.bg,
+                            labelStyle: TextStyle(
+                              color: isSelected
+                                  ? CircaColors.brandSage
+                                  : CircaColors.ink,
+                              fontWeight: isSelected
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                            ),
+                            side: BorderSide(
+                              color: isSelected
+                                  ? CircaColors.brandSage
+                                  : CircaColors.line,
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+
+            AnimatedSize(
+              duration: const Duration(milliseconds: 250),
+              child: _frequency != 'as_needed'
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 24),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text("TIMES", style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: CircaColors.muted)),
+                          const Text(
+                            "TIMES",
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: CircaColors.muted,
+                            ),
+                          ),
                           const SizedBox(height: 12),
                           ListView.builder(
                             shrinkWrap: true,
@@ -249,21 +369,38 @@ class _AddMedicationModalState extends State<AddMedicationModal> {
                                       child: GestureDetector(
                                         onTap: () => _pickTime(index),
                                         child: Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                            vertical: 14,
+                                          ),
                                           decoration: BoxDecoration(
                                             color: CircaColors.bg,
                                             borderRadius: BorderRadius.circular(14),
                                           ),
-                                          child: Text(
-                                            _selectedTimes[index].format(context),
-                                            style: const TextStyle(fontSize: 16),
+                                          child: Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.spaceBetween,
+                                            children: [
+                                              Text(
+                                                _selectedTimes[index].format(context),
+                                                style: const TextStyle(fontSize: 16),
+                                              ),
+                                              const Icon(
+                                                Icons.access_time,
+                                                size: 18,
+                                                color: CircaColors.muted,
+                                              ),
+                                            ],
                                           ),
                                         ),
                                       ),
                                     ),
                                     if (_selectedTimes.length > 1)
                                       IconButton(
-                                        icon: const Icon(Icons.remove_circle_outline, color: CircaColors.muted),
+                                        icon: const Icon(
+                                          Icons.remove_circle_outline,
+                                          color: CircaColors.muted,
+                                        ),
                                         onPressed: () {
                                           setState(() {
                                             _selectedTimes.removeAt(index);
@@ -278,11 +415,23 @@ class _AddMedicationModalState extends State<AddMedicationModal> {
                           TextButton.icon(
                             onPressed: () {
                               setState(() {
-                                _selectedTimes.add(const TimeOfDay(hour: 12, minute: 0));
+                                _selectedTimes.add(
+                                  const TimeOfDay(hour: 12, minute: 0),
+                                );
                               });
                             },
-                            icon: const Icon(Icons.add, color: CircaColors.accentDeep, size: 20),
-                            label: const Text("Add another time", style: TextStyle(color: CircaColors.accentDeep)),
+                            icon: const Icon(
+                              Icons.add,
+                              color: CircaColors.brandSage,
+                              size: 20,
+                            ),
+                            label: const Text(
+                              "Add another time",
+                              style: TextStyle(
+                                color: CircaColors.brandSage,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                             style: TextButton.styleFrom(
                               padding: EdgeInsets.zero,
                               minimumSize: Size.zero,
@@ -291,32 +440,213 @@ class _AddMedicationModalState extends State<AddMedicationModal> {
                           ),
                         ],
                       ),
-                    ),
-                  ),
-                )
-              : const SizedBox.shrink(),
-          ),
-          
-          const SizedBox(height: 32),
-          SizedBox(
-            width: double.infinity,
-            height: 56,
-            child: ElevatedButton(
-              onPressed: _save,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: CircaColors.accentDeep,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-                textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, fontFamily: 'HankenGrotesque'),
-              ),
-              child: Text(isEditing ? "Save changes" : "Add medication"),
+                    )
+                  : const SizedBox.shrink(),
             ),
-          ),
-        ],
+
+            const SizedBox(height: 24),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  "Reminder",
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                ),
+                Switch(
+                  value: _isReminderEnabled,
+                  onChanged: (val) => setState(() {
+                    _isReminderEnabled = val;
+                    if (!val) _reminderErrorText = null;
+                  }),
+                  activeTrackColor: CircaColors.brandSage.withValues(alpha: 0.3),
+                  activeThumbColor: CircaColors.brandSage,
+                ),
+              ],
+            ),
+
+            AnimatedSize(
+              duration: const Duration(milliseconds: 250),
+              child: _isReminderEnabled
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            "REMINDER TIMING",
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: CircaColors.muted,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              _buildReminderModeChip(
+                                "At scheduled time",
+                                'atTime',
+                              ),
+                              _buildReminderModeChip(
+                                "Minutes before",
+                                'minutesBefore',
+                              ),
+                            ],
+                          ),
+                          if (_reminderMode == 'minutesBefore') ...[
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                ..._quickMinuteOptions.map((mins) {
+                                  final isSelected =
+                                      _reminderMinutesBefore == mins;
+                                  return ChoiceChip(
+                                    label: Text("${mins}m"),
+                                    selected: isSelected,
+                                    onSelected: (selected) {
+                                      if (selected) {
+                                        setState(() {
+                                          _reminderMinutesBefore = mins;
+                                          _customMinutesController.text =
+                                              mins.toString();
+                                          _reminderErrorText = null;
+                                        });
+                                      }
+                                    },
+                                    selectedColor: CircaColors.accentSoft,
+                                    backgroundColor: CircaColors.bg,
+                                    labelStyle: TextStyle(
+                                      color: isSelected
+                                          ? CircaColors.brandSage
+                                          : CircaColors.ink,
+                                      fontWeight: isSelected
+                                          ? FontWeight.w600
+                                          : FontWeight.w500,
+                                    ),
+                                    side: BorderSide(
+                                      color: isSelected
+                                          ? CircaColors.brandSage
+                                          : CircaColors.line,
+                                    ),
+                                  );
+                                }),
+                                SizedBox(
+                                  width: 112,
+                                  child: TextField(
+                                    controller: _customMinutesController,
+                                    keyboardType: TextInputType.number,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.digitsOnly,
+                                    ],
+                                    onChanged: (value) {
+                                      final parsed = int.tryParse(value.trim());
+                                      setState(() {
+                                        if (parsed != null && parsed > 0) {
+                                          _reminderMinutesBefore = parsed;
+                                          _reminderErrorText = null;
+                                        }
+                                      });
+                                    },
+                                    decoration: _roundedInputDecoration(
+                                      labelText: "Custom",
+                                      suffixText: "min",
+                                      errorText: _reminderErrorText,
+                                    ).copyWith(
+                                      isDense: true,
+                                      contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 10,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                          if (_buildReminderPreviewText().isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: CircaColors.accentSoft,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                _buildReminderPreviewText(),
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  color: CircaColors.brandSage,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+
+            const SizedBox(height: 32),
+            SizedBox(
+              width: double.infinity,
+              height: 56,
+              child: ElevatedButton(
+                onPressed: _save,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: CircaColors.brandSage,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(28),
+                  ),
+                  textStyle: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    fontFamily: 'HankenGrotesque',
+                  ),
+                ),
+                child: Text(isEditing ? "Save changes" : "Add medication"),
+              ),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
+
+  Widget _buildReminderModeChip(String label, String value) {
+    final isSelected = _reminderMode == value;
+    return ChoiceChip(
+      label: Text(label),
+      selected: isSelected,
+      onSelected: (selected) {
+        if (selected) {
+          setState(() {
+            _reminderMode = value;
+            _reminderErrorText = null;
+          });
+        }
+      },
+      selectedColor: CircaColors.accentSoft,
+      backgroundColor: CircaColors.bg,
+      labelStyle: TextStyle(
+        color: isSelected ? CircaColors.brandSage : CircaColors.ink,
+        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+      ),
+      side: BorderSide(
+        color: isSelected ? CircaColors.brandSage : CircaColors.line,
+      ),
+    );
   }
 
   Widget _buildFreqChip(String label, String value) {
@@ -338,10 +668,10 @@ class _AddMedicationModalState extends State<AddMedicationModal> {
       selectedColor: CircaColors.accentSoft,
       backgroundColor: CircaColors.bg,
       labelStyle: TextStyle(
-        color: isSelected ? CircaColors.accentDeep : CircaColors.ink,
+        color: isSelected ? CircaColors.brandSage : CircaColors.ink,
         fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
       ),
-      side: BorderSide(color: isSelected ? CircaColors.accentDeep : CircaColors.line),
+      side: BorderSide(color: isSelected ? CircaColors.brandSage : CircaColors.line),
     );
   }
 }

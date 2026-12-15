@@ -89,7 +89,19 @@ class ChartsMedicationsTab extends StatelessWidget {
           ),
           const SizedBox(width: 16),
           Expanded(
-            child: Text(med.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(med.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                if (med.formatSummary().isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    med.formatSummary(),
+                    style: CircaColors.helpText.copyWith(fontSize: 13),
+                  ),
+                ],
+              ],
+            ),
           ),
         ],
       ),
@@ -118,7 +130,17 @@ class ChartsMedicationsTab extends StatelessWidget {
           ),
           const SizedBox(width: 16),
           Expanded(
-            child: Text(appt.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(appt.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                const SizedBox(height: 2),
+                Text(
+                  appt.formatSummary(),
+                  style: CircaColors.helpText.copyWith(fontSize: 13),
+                ),
+              ],
+            ),
           ),
         ],
       ),

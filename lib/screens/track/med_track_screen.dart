@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import '../../theme/colors.dart';
 import '../../models/medication.dart';
 import '../../models/appointment.dart';
@@ -302,35 +301,11 @@ class _MedTrackScreenState extends State<MedTrackScreen> {
   }
 
   String _buildMedScheduleSummary(Medication med) {
-    String summary = "";
-    switch (med.frequency) {
-      case 'everyday':
-        summary = "Everyday";
-        break;
-      case 'every_week':
-        summary = "Every week";
-        break;
-      case 'specific_days':
-        final days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-        final selectedDaysStr = med.specificDays.map((d) => days[d - 1]).join(', ');
-        summary = selectedDaysStr;
-        break;
-      case 'as_needed':
-        return "As needed";
-    }
-
-    if (med.times.isNotEmpty) {
-      summary += " · ${med.times.join(', ')}";
-    }
-    return summary;
+    return med.formatSummary();
   }
 
   String _buildApptSummary(Appointment appt) {
-    String summary = DateFormat("MMM d").format(appt.date);
-    if (appt.time != null && appt.time!.isNotEmpty) {
-      summary += " · ${appt.time}";
-    }
-    return summary;
+    return appt.formatSummary();
   }
 
   Widget _buildDashedAddTile(String label) {
