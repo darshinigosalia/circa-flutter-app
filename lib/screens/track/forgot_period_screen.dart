@@ -17,13 +17,22 @@ class ForgotPeriodScreen extends StatelessWidget {
 
   void _completeOnboarding(BuildContext context) async {
     final activeStorage = storage ?? storageService;
-    final profile = UserProfile(
-      cycleType: data.cycleType ?? CycleType.periods,
-      showFertility: data.showFertility ?? false,
-      isPregnant: data.isPregnant ?? false,
-      lastPeriod: null, // intentionally null
-      cycleLengthInDays: 28,
-    );
+    final existingProfile = activeStorage.profile;
+    final profile = existingProfile != null
+        ? existingProfile.copyWith(
+            cycleType: data.cycleType ?? CycleType.periods,
+            showFertility: data.showFertility ?? false,
+            isPregnant: data.isPregnant ?? false,
+            lastPeriod: null,
+            pregnancyOutcome: null,
+          )
+        : UserProfile(
+            cycleType: data.cycleType ?? CycleType.periods,
+            showFertility: data.showFertility ?? false,
+            isPregnant: data.isPregnant ?? false,
+            lastPeriod: null, // intentionally null
+            cycleLengthInDays: 28,
+          );
 
     // Save and resolve home
     await activeStorage.seedFromOnboarding(profile);
@@ -37,13 +46,22 @@ class ForgotPeriodScreen extends StatelessWidget {
 
   void _trackSymptom(BuildContext context) async {
     final activeStorage = storage ?? storageService;
-    final profile = UserProfile(
-      cycleType: data.cycleType ?? CycleType.periods,
-      showFertility: data.showFertility ?? false,
-      isPregnant: data.isPregnant ?? false,
-      lastPeriod: null, // intentionally null
-      cycleLengthInDays: 28,
-    );
+    final existingProfile = activeStorage.profile;
+    final profile = existingProfile != null
+        ? existingProfile.copyWith(
+            cycleType: data.cycleType ?? CycleType.periods,
+            showFertility: data.showFertility ?? false,
+            isPregnant: data.isPregnant ?? false,
+            lastPeriod: null,
+            pregnancyOutcome: null,
+          )
+        : UserProfile(
+            cycleType: data.cycleType ?? CycleType.periods,
+            showFertility: data.showFertility ?? false,
+            isPregnant: data.isPregnant ?? false,
+            lastPeriod: null, // intentionally null
+            cycleLengthInDays: 28,
+          );
 
     // Save and resolve home
     await activeStorage.seedFromOnboarding(profile);

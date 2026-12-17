@@ -69,6 +69,10 @@ class _NpAnchorScreenState extends State<NpAnchorScreen> {
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setDialogState) {
+            final parsedPreview = int.tryParse(controller.text.trim());
+            final showShortIntervalNotice =
+                parsedPreview != null && parsedPreview >= 1 && parsedPreview < 7;
+
             return AlertDialog(
               backgroundColor: CircaColors.bg,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -89,6 +93,7 @@ class _NpAnchorScreenState extends State<NpAnchorScreen> {
                     controller: controller,
                     keyboardType: TextInputType.number,
                     autofocus: true,
+                    onChanged: (_) => setDialogState(() => errorText = null),
                     decoration: InputDecoration(
                       labelText: "Days",
                       errorText: errorText,
@@ -100,6 +105,7 @@ class _NpAnchorScreenState extends State<NpAnchorScreen> {
                       ),
                     ),
                   ),
+                  AnchorShortIntervalNotice(visible: showShortIntervalNotice),
                 ],
               ),
               actions: [
@@ -424,6 +430,9 @@ class _NpAnchorScreenState extends State<NpAnchorScreen> {
                               ),
                             ],
                           ),
+                        ),
+                        AnchorShortIntervalNotice(
+                          visible: (_customInterval ?? _intervals[anchor]!) < 7,
                         ),
                       ],
                     ),

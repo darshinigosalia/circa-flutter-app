@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import '../../theme/colors.dart';
 import '../../services/storage_service.dart';
@@ -438,6 +439,103 @@ class CircaCard extends StatelessWidget {
       );
     }
     return content;
+  }
+}
+
+class AnchorShortIntervalNotice extends StatefulWidget {
+  final bool visible;
+  final VoidCallback? onMedicationTrackerTap;
+
+  const AnchorShortIntervalNotice({
+    super.key,
+    required this.visible,
+    this.onMedicationTrackerTap,
+  });
+
+  @override
+  State<AnchorShortIntervalNotice> createState() => _AnchorShortIntervalNoticeState();
+}
+
+class _AnchorShortIntervalNoticeState extends State<AnchorShortIntervalNotice> {
+  TapGestureRecognizer? _tapRecognizer;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncRecognizer();
+  }
+
+  @override
+  void didUpdateWidget(covariant AnchorShortIntervalNotice oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.onMedicationTrackerTap != widget.onMedicationTrackerTap) {
+      _syncRecognizer();
+    }
+  }
+
+  void _syncRecognizer() {
+    _tapRecognizer?.dispose();
+    if (widget.onMedicationTrackerTap != null) {
+      _tapRecognizer = TapGestureRecognizer()..onTap = widget.onMedicationTrackerTap;
+    } else {
+      _tapRecognizer = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _tapRecognizer?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const textColor = Color(0xFF3B5247);
+    final baseStyle = TextStyle(
+      fontSize: 13,
+      height: 1.4,
+      color: textColor,
+    );
+
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+      alignment: Alignment.topCenter,
+      child: widget.visible
+          ? Container(
+              margin: const EdgeInsets.only(top: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: textColor.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: textColor.withValues(alpha: 0.22), width: 1),
+              ),
+              child: Text.rich(
+                TextSpan(
+                  style: baseStyle,
+                  children: [
+                    const TextSpan(
+                      text:
+                          "Intervals shorter than 7 days may make cycle trends harder to read. For recurring medications (e.g. daily or 3 days a week), consider adding them to the ",
+                    ),
+                    TextSpan(
+                      text: "Medication Tracker",
+                      style: widget.onMedicationTrackerTap != null
+                          ? baseStyle.copyWith(
+                              fontWeight: FontWeight.w600,
+                              decoration: TextDecoration.underline,
+                              decorationColor: textColor,
+                            )
+                          : baseStyle,
+                      recognizer: _tapRecognizer,
+                    ),
+                    const TextSpan(text: " instead."),
+                  ],
+                ),
+              ),
+            )
+          : const SizedBox.shrink(),
+    );
   }
 }
 

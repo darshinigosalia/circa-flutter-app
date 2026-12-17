@@ -114,12 +114,7 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
           }
         }
 
-        List<String> displaySymptoms = profile.symptomsToTrack;
-        if (displaySymptoms.isEmpty) {
-          displaySymptoms = ["Cramps", "Mood changes", "Fatigue", "Headaches", "Bloating", "Breast tenderness"];
-        } else if (displaySymptoms.length > 6) {
-          displaySymptoms = displaySymptoms.take(6).toList();
-        }
+        final List<String> displaySymptoms = profile.symptomsToTrack.take(6).toList();
 
         // --- Schedule Logic ---
         final allMeds = widget.storage.getAllMedications();
@@ -359,16 +354,23 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
                         const SizedBox(height: 32),
                       ],
 
-                      Text("QUICK LOG", style: CircaColors.eyebrow),
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 12,
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          ...displaySymptoms.map((s) => _buildQuickLogChip(s, focusedDate, profile)),
-                          _buildQuickLogChip("+ More", focusedDate, profile),
+                          Text("QUICK LOG", style: CircaColors.eyebrow),
+                          _buildQuickLogPenButton(focusedDate, profile),
                         ],
                       ),
+                      if (displaySymptoms.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 12,
+                          children: displaySymptoms
+                              .map((s) => _buildQuickLogChip(s, focusedDate, profile))
+                              .toList(),
+                        ),
+                      ],
                       const SizedBox(height: 32),
 
                       ..._buildLoggedTodaySection(focusedDate, today, profile),
@@ -704,29 +706,37 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
     ];
   }
 
+  Widget _buildQuickLogPenButton(DateTime date, profile) {
+    return IconButton(
+      icon: const Icon(Icons.edit_outlined, size: 18, color: CircaColors.accentDeep),
+      tooltip: 'Log symptoms',
+      visualDensity: VisualDensity.compact,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+      onPressed: () {
+        setState(() => _dismissedOnboardingBack = true);
+        final data = OnboardingData(
+          cycleType: profile.cycleType,
+          isPregnant: profile.isPregnant,
+          lastPeriod: profile.lastPeriod,
+          showFertility: profile.showFertility,
+        );
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => TrackHubScreen(
+              date: date,
+              storage: widget.storage,
+              data: data,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildQuickLogChip(String label, DateTime date, profile) {
-    final isMore = label == '+ More';
     return GestureDetector(
       onTap: () async {
-        if (isMore) {
-          setState(() => _dismissedOnboardingBack = true);
-          final data = OnboardingData(
-            cycleType: profile.cycleType,
-            isPregnant: profile.isPregnant,
-            lastPeriod: profile.lastPeriod,
-            showFertility: profile.showFertility,
-          );
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => TrackHubScreen(
-                date: date,
-                storage: widget.storage,
-                data: data,
-              ),
-            ),
-          );
-          return;
-        }
 
         final existing = widget.storage.getLogForDate(date);
         final draft = existing?.copyWith() ?? DayLog(date: date, loggedAt: AppClock.now());
@@ -763,7 +773,7 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
-          color: isMore ? CircaColors.bg : CircaColors.paper,
+          color: CircaColors.paper,
           borderRadius: BorderRadius.circular(24),
           border: Border.all(color: CircaColors.line, width: 1.5),
         ),
@@ -772,7 +782,7 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
           style: TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w500,
-            color: isMore ? CircaColors.muted : CircaColors.ink,
+            color: CircaColors.ink,
           ),
         ),
       ),

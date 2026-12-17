@@ -15,12 +15,22 @@ class FertileOptInScreen extends StatelessWidget {
   Future<void> _completeOnboarding(BuildContext context, OnboardingData finalData) async {
     final activeStorage = storage ?? storageService;
     if (finalData.lastPeriod != null && finalData.cycleType != null && finalData.showFertility != null) {
-      final profile = UserProfile(
-        cycleType: finalData.cycleType!,
-        lastPeriod: finalData.lastPeriod!,
-        periodLengthInDays: finalData.periodLengthInDays ?? 4,
-        showFertility: finalData.showFertility!,
-      );
+      final existingProfile = activeStorage.profile;
+      final profile = existingProfile != null
+          ? existingProfile.copyWith(
+              cycleType: finalData.cycleType!,
+              lastPeriod: finalData.lastPeriod!,
+              periodLengthInDays: finalData.periodLengthInDays ?? existingProfile.periodLengthInDays,
+              showFertility: finalData.showFertility!,
+              isPregnant: false,
+              pregnancyOutcome: null,
+            )
+          : UserProfile(
+              cycleType: finalData.cycleType!,
+              lastPeriod: finalData.lastPeriod!,
+              periodLengthInDays: finalData.periodLengthInDays ?? 4,
+              showFertility: finalData.showFertility!,
+            );
       await activeStorage.seedFromOnboarding(profile);
     }
     if (context.mounted) {

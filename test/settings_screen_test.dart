@@ -3,8 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:circa_app/models/cycle_type.dart';
+import 'package:circa_app/models/day_log.dart';
 import 'package:circa_app/models/user_profile.dart';
+import 'package:circa_app/screens/onboarding/date_entry_screen.dart';
 import 'package:circa_app/screens/settings/settings_screen.dart';
+import 'package:circa_app/screens/track/med_track_screen.dart';
 import 'package:circa_app/services/storage_service.dart';
 
 void main() {
@@ -108,5 +111,209 @@ void main() {
 
     await toggleRow('Pause period tracking');
     expect(storage.getSetting('pausePeriodTracking'), isTrue);
+  });
+
+  testWidgets('Non-bleeding non-pregnant Settings hides period/fertile items and shows Start period tracking + Contraception & Hormones', (tester) async {
+    await tester.runAsync(() => storage.saveProfile(
+      UserProfile(
+        cycleType: CycleType.noPeriods,
+        isPregnant: false,
+        showFertility: false,
+      ),
+    ));
+
+    await tester.pumpWidget(MaterialApp(
+      home: SettingsScreen(storage: storage),
+    ));
+    await tester.pumpAndSettle();
+
+    // 1. REMINDERS: Next period and Fertile days removed
+    expect(find.text('REMINDERS'), findsOneWidget);
+    expect(find.text('Next period'), findsNothing);
+    expect(find.text('Fertile days'), findsNothing);
+    expect(find.text('Medications'), findsOneWidget);
+    expect(find.text('Appointments'), findsOneWidget);
+
+    // 2. HOME SCREEN: Fertile Days and Pause period tracking removed; Start period tracking added
+    expect(find.text('HOME SCREEN'), findsOneWidget);
+    expect(find.text('Fertile Days'), findsNothing);
+    expect(find.text('Pause period tracking'), findsNothing);
+    expect(find.text('Start period tracking'), findsOneWidget);
+
+    // 3. CONTRACEPTION & HORMONES subheading shown as a toggle list
+    expect(find.text('CONTRACEPTION & HORMONES'), findsOneWidget);
+    expect(find.text('Birth control pill'), findsOneWidget);
+    expect(find.text('Testosterone'), findsOneWidget);
+    expect(find.text('Default'), findsNothing);
+    expect(find.text('Anchor date'), findsNothing);
+    expect(find.text('Anchor interval'), findsNothing);
+
+    Future<void> toggleRow(String label) async {
+      final row = find.ancestor(
+        of: find.text(label),
+        matching: find.byType(Row),
+      );
+      final sw = find.descendant(of: row.first, matching: find.byType(Switch));
+      await tester.ensureVisible(sw);
+      await tester.tap(sw);
+      await tester.pumpAndSettle();
+    }
+
+    // Toggle Birth control pill -> Default, Anchor date, Anchor interval appear under it
+    await toggleRow('Birth control pill');
+    expect(find.text('Default'), findsOneWidget);
+    expect(find.text('Anchor date'), findsOneWidget);
+    expect(find.text('Anchor interval'), findsOneWidget);
+    expect(storage.profile?.anchor?['type'], 'Birth control pill');
+
+    // Toggle Testosterone -> second set of Default, Anchor date, Anchor interval appear
+    await toggleRow('Testosterone');
+    expect(storage.profile?.hormones, containsAll(['Birth control pill', 'Testosterone']));
+    expect(find.text('Default'), findsNWidgets(2));
+    expect(find.text('Anchor date'), findsNWidgets(2));
+    expect(find.text('Anchor interval'), findsNWidgets(2));
+
+    // Tap Default under Testosterone to make Testosterone the default anchor
+    final secondDefault = find.text('Default').last;
+    await tester.ensureVisible(secondDefault);
+    await tester.tap(secondDefault);
+    await tester.pumpAndSettle();
+
+    expect(storage.profile?.anchor?['type'], 'Testosterone');
+    expect(storage.profile?.anchor?['interval'], 7);
+  });
+
+  testWidgets('Start period tracking shows Are you sure dialog and converts user while keeping logs intact', (tester) async {
+    await tester.runAsync(() async {
+      await storage.saveProfile(
+        UserProfile(
+          cycleType: CycleType.noPeriods,
+          isPregnant: false,
+          showFertility: false,
+        ),
+      );
+      final existingLog = DayLog(
+        date: DateTime(2026, 8, 10),
+        loggedAt: DateTime(2026, 8, 10, 9, 0),
+        symptoms: {'Fatigue': 'Moderate'},
+        notes: 'Keep me intact',
+      );
+      await storage.saveLog(existingLog);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: SettingsScreen(storage: storage),
+    ));
+    await tester.pumpAndSettle();
+
+    final row = find.ancestor(
+      of: find.text('Start period tracking'),
+      matching: find.byType(Row),
+    );
+    final sw = find.descendant(of: row.first, matching: find.byType(Switch));
+    await tester.ensureVisible(sw);
+    await tester.tap(sw);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Are you sure?'), findsOneWidget);
+
+    // Cancel keeps user in noPeriods
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(storage.profile?.cycleType, CycleType.noPeriods);
+
+    // Toggle again and confirm Yes
+    await tester.tap(sw);
+    await tester.pumpAndSettle();
+    expect(find.text('Are you sure?'), findsOneWidget);
+    await tester.tap(find.text('Yes'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(storage.profile?.cycleType, CycleType.periods);
+    expect(storage.profile?.isPregnant, isFalse);
+    final preserved = storage.getLogForDate(DateTime(2026, 8, 10));
+    expect(preserved, isNotNull);
+    expect(preserved!.symptoms, {'Fatigue': 'Moderate'});
+    expect(preserved.notes, 'Keep me intact');
+    expect(find.byType(DateEntryScreen), findsOneWidget);
+  });
+
+  testWidgets('Anchor interval < 7 shows non-blocking helper notice, hides at >= 7, and Medication Tracker link opens MedTrackScreen', (tester) async {
+    await tester.runAsync(() => storage.saveProfile(
+      UserProfile(
+        cycleType: CycleType.noPeriods,
+        isPregnant: false,
+        showFertility: false,
+        hormones: const ['Testosterone'],
+        anchor: {
+          'type': 'Testosterone',
+          'date': DateTime(2026, 8, 1).toIso8601String(),
+          'interval': 7,
+          'isDefaultInterval': true,
+        },
+      ),
+    ));
+
+    await tester.pumpWidget(MaterialApp(
+      home: SettingsScreen(storage: storage),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Anchor interval'));
+    await tester.tap(find.text('Anchor interval'));
+    await tester.pumpAndSettle();
+
+    // At 7 days, notice is hidden
+    expect(
+      find.textContaining('Intervals shorter than 7 days may make cycle trends harder to read.'),
+      findsNothing,
+    );
+
+    // Step down to 6 -> notice appears
+    await tester.tap(find.byIcon(Icons.remove_circle_outline));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Intervals shorter than 7 days may make cycle trends harder to read.'),
+      findsOneWidget,
+    );
+
+    // Step back up to 7 -> notice disappears
+    await tester.tap(find.byIcon(Icons.add_circle_outline));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Intervals shorter than 7 days may make cycle trends harder to read.'),
+      findsNothing,
+    );
+
+    // Enter 3 days and save -> allowed (not blocked)
+    await tester.enterText(find.byType(TextField).last, '3');
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Intervals shorter than 7 days may make cycle trends harder to read.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Save'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(storage.profile?.anchor?['interval'], 3);
+
+    // Re-open (interval is 3 < 7) and tap "Medication Tracker" link -> opens MedTrackScreen
+    await tester.ensureVisible(find.text('Anchor interval'));
+    await tester.tap(find.text('Anchor interval'));
+    await tester.pumpAndSettle();
+
+    final richTextFinder = find.byWidgetPredicate(
+      (w) => w is RichText && w.text.toPlainText().contains('Medication Tracker'),
+    );
+    expect(richTextFinder, findsOneWidget);
+
+    // Tap near the end where "Medication Tracker" is rendered
+    final box = tester.renderObject<RenderBox>(richTextFinder);
+    final topLeft = box.localToGlobal(Offset.zero);
+    await tester.tapAt(Offset(topLeft.dx + box.size.width * 0.6, topLeft.dy + box.size.height * 0.85));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MedTrackScreen), findsOneWidget);
   });
 }

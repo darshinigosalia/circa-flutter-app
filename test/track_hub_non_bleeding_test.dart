@@ -302,7 +302,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('Tapping + More on HomeTrackingScreen opens TrackHubScreen directly',
+  testWidgets('Tapping pen icon on HomeTrackingScreen opens TrackHubScreen directly',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(430, 932);
     tester.view.devicePixelRatio = 1.0;
@@ -315,9 +315,9 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('+ More'));
+    await tester.ensureVisible(find.byIcon(Icons.edit_outlined));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('+ More'));
+    await tester.tap(find.byIcon(Icons.edit_outlined));
     await tester.pumpAndSettle();
 
     expect(find.byType(TrackHubScreen), findsOneWidget);
@@ -384,6 +384,36 @@ void main() {
     expect(find.text('Log intercourse'), findsOneWidget);
     expect(find.text('Started contraception / IUD'), findsOneWidget);
     expect(find.text("Save today's log"), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('HomeTrackingScreen shows no symptom chips in Quick Log when symptomsToTrack is empty',
+      (WidgetTester tester) async {
+    final fixedNow = DateTime(2026, 8, 12, 10, 0);
+    AppClock.setFixedTime(fixedNow);
+
+    await storage.saveProfile(UserProfile(
+      cycleType: CycleType.noPeriods,
+      isPregnant: false,
+      showFertility: false,
+      symptomsToTrack: const [],
+    ));
+
+    await tester.pumpWidget(MaterialApp(
+      home: HomeTrackingScreen(storage: storage),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('QUICK LOG'), findsOneWidget);
+    expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
+    expect(find.text('+ More'), findsNothing);
+    expect(find.text('Cramps'), findsNothing);
+    expect(find.text('Mood changes'), findsNothing);
+    expect(find.text('Fatigue'), findsNothing);
+    expect(find.text('Headaches'), findsNothing);
+    expect(find.text('Bloating'), findsNothing);
+    expect(find.text('Breast tenderness'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
   });

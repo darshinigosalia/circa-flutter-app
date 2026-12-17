@@ -124,13 +124,20 @@ class StorageService extends ChangeNotifier {
         final isLast = cur.isAtSameMomentAs(endDate);
         final key = dateKey(cur);
 
-        final seedLog = DayLog(
-          date: cur,
-          loggedAt: now,
-          periodStarted: isFirst,
-          periodEnded: isLast,
-          bleedingFlowLevel: 'Medium',
-        );
+        final existing = _logs[key];
+        final seedLog = existing != null
+            ? existing.copyWith(
+                periodStarted: isFirst || existing.periodStarted,
+                periodEnded: isLast || existing.periodEnded,
+                bleedingFlowLevel: existing.bleedingFlowLevel ?? 'Medium',
+              )
+            : DayLog(
+                date: cur,
+                loggedAt: now,
+                periodStarted: isFirst,
+                periodEnded: isLast,
+                bleedingFlowLevel: 'Medium',
+              );
 
         _logs[key] = seedLog;
         await logsBox.put(key, jsonEncode(seedLog.toJson()));
