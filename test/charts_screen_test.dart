@@ -501,7 +501,7 @@ void main() {
 
       expect(find.byKey(const ValueKey('tracker_sparkline_card')), findsOneWidget);
       expect(find.text('Cycle · Dec 1 – Dec 15'), findsOneWidget);
-      expect(find.text('Cycle · Dec 1 – Dec 15 · 2 days logged'), findsOneWidget);
+      expect(find.text('2 days logged'), findsOneWidget);
       expect(find.text('D1'), findsAtLeastNWidgets(1));
       expect(find.text('D15'), findsAtLeastNWidgets(1));
 
@@ -520,7 +520,7 @@ void main() {
 
       expect(find.byKey(const ValueKey('tracker_sparkline_card')), findsOneWidget);
       expect(find.text('Dec 2026'), findsAtLeastNWidgets(1));
-      expect(find.text('Dec 2026 · 2 days logged'), findsOneWidget);
+      expect(find.text('2 days logged'), findsOneWidget);
       expect(find.text('1'), findsAtLeastNWidgets(1));
       expect(find.text('10'), findsAtLeastNWidgets(1));
       expect(find.text('20'), findsAtLeastNWidgets(1));
@@ -530,7 +530,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('y_axis_label_intercourse')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('tracker_sparkline_card')), findsOneWidget);
-      expect(find.text('Dec 2026 · 1 day logged'), findsOneWidget);
+      expect(find.text('1 day logged'), findsOneWidget);
 
       // Close via × button
       await tester.tap(find.byKey(const ValueKey('sparkline_close_button')));
@@ -693,9 +693,73 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('tracker_sparkline_card')), findsOneWidget);
-      expect(find.text('Dec 3 – Dec 12 · 1 day logged'), findsOneWidget);
+      expect(find.text('1 day logged'), findsOneWidget);
 
       await tester.binding.setSurfaceSize(null);
+    });
+
+    testWidgets(
+        'Bleeding flow sparkline uses Warm Umber, 3 Y-axis labels, non-duplicated header, and splits unlogged gaps',
+        (tester) async {
+      final bleedingTracker = ChartTrackerRegistry.trackersForMode(ChartMode.cycle)
+          .firstWhere((t) => t.id == 'bleeding_flow');
+      expect(bleedingTracker.color, const Color(0xFF5C4B3B));
+
+      // Two separate 5-day period episodes separated by unlogged days (Nov 3 – Dec 31)
+      final logs = <DayLog>[
+        for (int d = 4; d <= 8; d++)
+          DayLog(
+            date: DateTime(2026, 11, d),
+            loggedAt: fixedNow,
+            bleedingFlowLevel: d == 5 ? 'Heavy' : 'Medium',
+          ),
+        for (int d = 25; d <= 29; d++)
+          DayLog(
+            date: DateTime(2026, 12, d),
+            loggedAt: fixedNow,
+            bleedingFlowLevel: d == 29 ? 'Spotting' : 'Light',
+          ),
+      ];
+
+      final series = TrackerSparklineSeries.fromCustomRange(
+        tracker: bleedingTracker,
+        range: DateTimeRange(
+          start: DateTime(2026, 11, 3),
+          end: DateTime(2026, 12, 31),
+        ),
+        allLogs: logs,
+      );
+
+      expect(series.contextLabel, 'Nov 3 – Dec 31');
+      expect(series.loggedCount, 10);
+      expect(series.minLabel, 'Spotting');
+      expect(series.midLabel, 'Medium');
+      expect(series.maxLabel, 'Heavy');
+      expect(series.contiguousLoggedRuns.length, 2);
+      expect(series.contiguousLoggedRuns[0].length, 5);
+      expect(series.contiguousLoggedRuns[1].length, 5);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: TrackerSparklineCard(
+                series: series,
+                onClose: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Bleeding flow'), findsOneWidget);
+      expect(find.text('Nov 3 – Dec 31'), findsOneWidget);
+      expect(find.text('10 days logged'), findsOneWidget);
+      expect(find.text('Nov 3 – Dec 31 · 10 days logged'), findsNothing);
+      expect(find.text('Spotting'), findsOneWidget);
+      expect(find.text('Medium'), findsOneWidget);
+      expect(find.text('Heavy'), findsOneWidget);
     });
   });
 }

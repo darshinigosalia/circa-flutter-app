@@ -50,6 +50,7 @@ class TrackerSparklineSeries {
   final double minY;
   final double maxY;
   final String minLabel;
+  final String midLabel;
   final String maxLabel;
 
   const TrackerSparklineSeries({
@@ -61,11 +62,31 @@ class TrackerSparklineSeries {
     required this.minY,
     required this.maxY,
     required this.minLabel,
+    this.midLabel = '',
     required this.maxLabel,
   });
 
   int get daysInMonth => points.length;
   int get loggedCount => points.where((p) => p.isLogged).length;
+
+  /// Groups logged points into contiguous runs of consecutive calendar days,
+  /// leaving unlogged gaps unbridged.
+  List<List<SparklinePoint>> get contiguousLoggedRuns {
+    final runs = <List<SparklinePoint>>[];
+    var current = <SparklinePoint>[];
+    for (final pt in points) {
+      if (pt.value != null) {
+        current.add(pt);
+      } else if (current.isNotEmpty) {
+        runs.add(current);
+        current = <SparklinePoint>[];
+      }
+    }
+    if (current.isNotEmpty) {
+      runs.add(current);
+    }
+    return runs;
+  }
 
   /// Builds a full-month [TrackerSparklineSeries] for [tracker] across [month].
   factory TrackerSparklineSeries.fromLogs({
@@ -196,6 +217,7 @@ class TrackerSparklineSeries {
     double minY = spec.minY;
     double maxY = spec.maxY;
     String minLabel = spec.minLabel;
+    String midLabel = spec.midLabel;
     String maxLabel = spec.maxLabel;
 
     if (spec.kind == SparklineSeriesKind.numeric) {
@@ -210,10 +232,12 @@ class TrackerSparklineSeries {
         if (span < 0.05) {
           minY = actualMin - 0.5;
           maxY = actualMax + 0.5;
+          midLabel = '';
         } else {
           final pad = span * 0.18;
           minY = actualMin - pad;
           maxY = actualMax + pad;
+          midLabel = '${((actualMin + actualMax) / 2).toStringAsFixed(1)}°';
         }
         minLabel = '${actualMin.toStringAsFixed(1)}°';
         maxLabel = '${actualMax.toStringAsFixed(1)}°';
@@ -221,6 +245,7 @@ class TrackerSparklineSeries {
         minY = 36.0;
         maxY = 37.5;
         minLabel = '';
+        midLabel = '';
         maxLabel = '';
       }
     }
@@ -234,6 +259,7 @@ class TrackerSparklineSeries {
       minY: minY,
       maxY: maxY,
       minLabel: minLabel,
+      midLabel: midLabel,
       maxLabel: maxLabel,
     );
   }
@@ -271,6 +297,7 @@ class TrackerSparklineSeries {
           minY: 1.0,
           maxY: 4.0,
           minLabel: 'Spotting',
+          midLabel: 'Medium',
           maxLabel: 'Heavy',
         );
       case 'discharge':
@@ -298,6 +325,7 @@ class TrackerSparklineSeries {
           minY: 1.0,
           maxY: 3.0,
           minLabel: 'Mild',
+          midLabel: 'Moderate',
           maxLabel: 'Severe',
         );
       case 'sleep':
@@ -306,6 +334,7 @@ class TrackerSparklineSeries {
           minY: 1.0,
           maxY: 3.0,
           minLabel: 'Poorly',
+          midLabel: 'Restless',
           maxLabel: 'Well',
         );
       case 'energy':
@@ -314,6 +343,7 @@ class TrackerSparklineSeries {
           minY: 1.0,
           maxY: 3.0,
           minLabel: 'Low',
+          midLabel: 'Normal',
           maxLabel: 'High',
         );
       case 'libido':
@@ -430,6 +460,7 @@ class _SeriesSpec {
   final double minY;
   final double maxY;
   final String minLabel;
+  final String midLabel;
   final String maxLabel;
 
   const _SeriesSpec({
@@ -437,6 +468,7 @@ class _SeriesSpec {
     required this.minY,
     required this.maxY,
     required this.minLabel,
+    this.midLabel = '',
     required this.maxLabel,
   });
 }
@@ -492,7 +524,7 @@ class _TrackerSparklineCardState extends State<TrackerSparklineCard> {
 
     final subtitleText = inspectedPoint != null
         ? '${inspectedPoint.inspectLabel} · ${inspectedPoint.rawDetail ?? 'No log'}'
-        : '${series.contextLabel} · ${series.loggedCount} ${series.loggedCount == 1 ? 'day' : 'days'} logged';
+        : '${series.loggedCount} ${series.loggedCount == 1 ? 'day' : 'days'} logged';
 
     return GestureDetector(
       // Absorb taps inside the card so outside-tap dismissal doesn't fire.
@@ -647,11 +679,12 @@ class _TrackerSparklineCardState extends State<TrackerSparklineCard> {
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         if (series.maxLabel.isNotEmpty ||
+                            series.midLabel.isNotEmpty ||
                             series.minLabel.isNotEmpty)
                           SizedBox(
                             height: 72,
                             child: Padding(
-                              padding: const EdgeInsets.only(right: 6),
+                              padding: const EdgeInsets.only(right: 8),
                               child: Column(
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
@@ -665,6 +698,15 @@ class _TrackerSparklineCardState extends State<TrackerSparklineCard> {
                                       color: CircaColors.muted,
                                     ),
                                   ),
+                                  if (series.midLabel.isNotEmpty)
+                                    Text(
+                                      series.midLabel,
+                                      style: const TextStyle(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: CircaColors.muted,
+                                      ),
+                                    ),
                                   Text(
                                     series.minLabel,
                                     style: const TextStyle(
@@ -726,7 +768,9 @@ class _TrackerSparklineCardState extends State<TrackerSparklineCard> {
 
   Widget _buildXAxisLabels(TrackerSparklineSeries series) {
     final hasYLabels = series.loggedCount > 0 &&
-        (series.maxLabel.isNotEmpty || series.minLabel.isNotEmpty);
+        (series.maxLabel.isNotEmpty ||
+            series.midLabel.isNotEmpty ||
+            series.minLabel.isNotEmpty);
 
     return Padding(
       padding: EdgeInsets.only(left: hasYLabels ? 42 : 0),
@@ -902,26 +946,38 @@ class _SparklinePainter extends CustomPainter {
     required Color lineColor,
     required Color dotColor,
   }) {
-    final loggedOffsets = <Offset>[];
-    for (final pt in series.points) {
-      if (pt.value != null) {
-        loggedOffsets.add(Offset(xForIndex(pt.index), yForValue(pt.value!)));
-      }
-    }
-    if (loggedOffsets.isEmpty) return;
+    final pointRuns = series.contiguousLoggedRuns;
+    if (pointRuns.isEmpty) return;
 
-    if (loggedOffsets.length >= 2) {
-      final linePath = Path()..moveTo(loggedOffsets.first.dx, loggedOffsets.first.dy);
+    final runs = pointRuns
+        .map(
+          (run) => run
+              .map((pt) => Offset(xForIndex(pt.index), yForValue(pt.value!)))
+              .toList(),
+        )
+        .toList();
+
+    final linePaint = Paint()
+      ..color = lineColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    for (final run in runs) {
+      if (run.length < 2) continue;
+
+      final linePath = Path()..moveTo(run.first.dx, run.first.dy);
       final fillPath = Path()
-        ..moveTo(loggedOffsets.first.dx, bottomY)
-        ..lineTo(loggedOffsets.first.dx, loggedOffsets.first.dy);
+        ..moveTo(run.first.dx, bottomY)
+        ..lineTo(run.first.dx, run.first.dy);
 
-      for (int i = 1; i < loggedOffsets.length; i++) {
-        linePath.lineTo(loggedOffsets[i].dx, loggedOffsets[i].dy);
-        fillPath.lineTo(loggedOffsets[i].dx, loggedOffsets[i].dy);
+      for (int i = 1; i < run.length; i++) {
+        linePath.lineTo(run[i].dx, run[i].dy);
+        fillPath.lineTo(run[i].dx, run[i].dy);
       }
       fillPath
-        ..lineTo(loggedOffsets.last.dx, bottomY)
+        ..lineTo(run.last.dx, bottomY)
         ..close();
 
       canvas.drawPath(
@@ -934,18 +990,17 @@ class _SparklinePainter extends CustomPainter {
               lineColor.withValues(alpha: 0.20),
               lineColor.withValues(alpha: 0.02),
             ],
-          ).createShader(Rect.fromLTWH(0, 0, 400, bottomY)),
+          ).createShader(
+            Rect.fromLTWH(
+              run.first.dx,
+              0,
+              math.max(1.0, run.last.dx - run.first.dx),
+              bottomY,
+            ),
+          ),
       );
 
-      canvas.drawPath(
-        linePath,
-        Paint()
-          ..color = lineColor
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.0
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
-      );
+      canvas.drawPath(linePath, linePaint);
     }
 
     final dotFill = Paint()..color = dotColor;
@@ -954,9 +1009,11 @@ class _SparklinePainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.4;
 
-    for (final offset in loggedOffsets) {
-      canvas.drawCircle(offset, 3.6, dotFill);
-      canvas.drawCircle(offset, 3.6, dotBorder);
+    for (final run in runs) {
+      for (final offset in run) {
+        canvas.drawCircle(offset, 3.6, dotFill);
+        canvas.drawCircle(offset, 3.6, dotBorder);
+      }
     }
   }
 

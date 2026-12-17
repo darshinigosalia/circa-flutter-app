@@ -144,7 +144,7 @@ class ChartTrackerRegistry {
       id: 'bleeding_flow',
       label: 'Bleeding flow',
       shape: TrackerSymbolShape.bleedingFlow,
-      color: const Color(0xFF9E4739),
+      color: const Color(0xFF5C4B3B),
       supportedModes: const {ChartMode.cycle, ChartMode.pregnancy},
       extractDetail: (log) {
         if (log.bleedingFlowLevel != null) {
