@@ -64,6 +64,43 @@ class StorageService extends ChangeNotifier {
   DateTime? get mostRecentPeriodStart => _profile?.lastPeriod;
   bool get isFertilityVisible => _profile?.showFertility ?? false;
 
+  /// Computes the cycle-progress rotation angle (in degrees) for the C + dot logo
+  /// on [date] (defaults to today). Returns 0.0 when cycle tracking is paused,
+  /// in peri/postmenopause, or when no cycle start is available.
+  double computeLogoAngle([DateTime? date]) {
+    if (!_initialized) return 0.0;
+    final isPeriPostmenopause =
+        getSetting('periPostmenopause', defaultValue: false) == true;
+    final isPausePeriodTracking =
+        getSetting('pausePeriodTracking', defaultValue: false) == true;
+    if (isPeriPostmenopause || isPausePeriodTracking) return 0.0;
+
+    final targetDate = CycleMath.normalizeDate(date ?? AppClock.now());
+    final allLogs = getAllLogs();
+    final lmp = mostRecentPeriodStart ?? _profile?.lastPeriod;
+    final activeCycleStart = CycleMath.getActiveCycleStart(
+      targetDate,
+      allLogs,
+      fallbackLastPeriod: lmp,
+    );
+    if (activeCycleStart == null) return 0.0;
+
+    final cycleLengthInDays = allLogs.isNotEmpty
+        ? CycleExtractor.calculatePredictedCycleLength(
+            allLogs,
+            fallbackCycleLength: _profile?.cycleLengthInDays ?? 28,
+          )
+        : (_profile?.cycleLengthInDays ?? 28);
+    if (cycleLengthInDays <= 0) return 0.0;
+
+    final dayInCycle = CycleMath.getDayInCycle(
+      activeCycleStart,
+      targetDate,
+      cycleLengthInDays,
+    );
+    return ((dayInCycle - 1) / cycleLengthInDays) * 360.0;
+  }
+
   Future<void> saveProfile(UserProfile profile) async {
     _profile = profile;
     final profileBox = Hive.box<String>(_boxProfile);

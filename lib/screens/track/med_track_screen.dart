@@ -77,16 +77,10 @@ class _MedTrackScreenState extends State<MedTrackScreen> {
         elevation: 0,
         centerTitle: true,
         leading: const BackButton(color: CircaColors.ink),
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: const [
-            CircaLogo(size: 17),
-            SizedBox(width: 8),
-            Text(
-              "Medications",
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: CircaColors.ink),
-            ),
-          ],
+        title: const CircaHeaderLockup(
+          title: "Medications",
+          logoSize: 17,
+          textStyle: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: CircaColors.ink),
         ),
       ),
       body: SafeArea(

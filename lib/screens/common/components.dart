@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../theme/colors.dart';
+import '../../services/storage_service.dart';
 
 class CircaButton extends StatelessWidget {
   final String label;
@@ -170,10 +171,10 @@ class _CircaChoiceCardState extends State<CircaChoiceCard> {
 
 class CircaLogo extends StatefulWidget {
   final double size;
-  final double angle;
+  final double? angle;
   final Color? color;
 
-  const CircaLogo({super.key, this.size = 22, this.angle = 0, this.color});
+  const CircaLogo({super.key, this.size = 22, this.angle, this.color});
 
   @override
   State<CircaLogo> createState() => _CircaLogoState();
@@ -182,17 +183,21 @@ class CircaLogo extends StatefulWidget {
 class _CircaLogoState extends State<CircaLogo> {
   late double _cumulativeAngle;
 
+  double get _effectiveAngle => widget.angle ?? storageService.computeLogoAngle();
+
   @override
   void initState() {
     super.initState();
-    _cumulativeAngle = widget.angle;
+    _cumulativeAngle = _effectiveAngle;
   }
 
   @override
   void didUpdateWidget(covariant CircaLogo oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.angle != oldWidget.angle) {
-      final targetMod = ((widget.angle % 360) + 360) % 360;
+    final nextAngle = _effectiveAngle;
+    final prevAngle = oldWidget.angle ?? _cumulativeAngle;
+    if (nextAngle != prevAngle) {
+      final targetMod = ((nextAngle % 360) + 360) % 360;
       final currentMod = ((_cumulativeAngle % 360) + 360) % 360;
       double delta = targetMod - currentMod;
       if (delta > 180) delta -= 360;
@@ -256,6 +261,54 @@ class _CircaLogoPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _CircaLogoPainter oldDelegate) =>
       oldDelegate.color != color;
+}
+
+/// Center-aligned lockup pairing [CircaLogo] with an adjacent title/wordmark.
+class CircaHeaderLockup extends StatelessWidget {
+  final String title;
+  final double logoSize;
+  final double? angle;
+  final Color? logoColor;
+  final double spacing;
+  final TextStyle? textStyle;
+
+  const CircaHeaderLockup({
+    super.key,
+    required this.title,
+    this.logoSize = 17,
+    this.angle,
+    this.logoColor,
+    this.spacing = 8,
+    this.textStyle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final baseStyle = textStyle ??
+        const TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+          color: CircaColors.ink,
+        );
+    final effectiveStyle = baseStyle.copyWith(height: baseStyle.height ?? 1.1);
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        CircaLogo(size: logoSize, angle: angle, color: logoColor),
+        SizedBox(width: spacing),
+        Text(
+          title,
+          textHeightBehavior: const TextHeightBehavior(
+            applyHeightToFirstAscent: false,
+            applyHeightToLastDescent: false,
+          ),
+          style: effectiveStyle,
+        ),
+      ],
+    );
+  }
 }
 
 class CircaCard extends StatelessWidget {

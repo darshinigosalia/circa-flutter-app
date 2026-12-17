@@ -247,16 +247,11 @@ class _PregnancyHomeScreenState extends State<PregnancyHomeScreen> {
           onPressed: () => Scaffold.of(context).openDrawer(),
         ),
       ),
-      title: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          CircaLogo(size: 17, angle: angle),
-          const SizedBox(width: 8),
-          const Text(
-            "Your pregnancy",
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: CircaColors.ink),
-          ),
-        ],
+      title: CircaHeaderLockup(
+        title: "Your pregnancy",
+        logoSize: 17,
+        angle: angle,
+        textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: CircaColors.ink),
       ),
       actions: const [
         SizedBox(width: 48),

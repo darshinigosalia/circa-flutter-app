@@ -33,30 +33,18 @@ class CircaDrawer extends StatelessWidget {
             // (16px list padding + 16px pill inner padding = 32px).
             Padding(
               padding: const EdgeInsets.fromLTRB(32, 24, 24, 22),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: const [
-                  CircaLogo(
-                    size: 20,
-                    angle: 0,
-                    color: CircaColors.brandSage,
-                  ),
-                  SizedBox(width: 10),
-                  Text(
-                    "circa",
-                    textHeightBehavior: TextHeightBehavior(
-                      applyHeightToFirstAscent: false,
-                      applyHeightToLastDescent: false,
-                    ),
-                    style: TextStyle(
-                      fontSize: 19,
-                      height: 1.1,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -0.19,
-                      color: CircaColors.brandSage,
-                    ),
-                  ),
-                ],
+              child: CircaHeaderLockup(
+                title: "circa",
+                logoSize: 20,
+                angle: storage.computeLogoAngle(),
+                logoColor: CircaColors.brandSage,
+                spacing: 10,
+                textStyle: const TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -0.19,
+                  color: CircaColors.brandSage,
+                ),
               ),
             ),
             const Divider(color: CircaColors.line, height: 1, thickness: 1),

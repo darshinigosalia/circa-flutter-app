@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../theme/colors.dart';
 import '../../models/day_log.dart';
 import '../../services/storage_service.dart';
+import '../common/components.dart';
 import 'package:circa_app/utils/app_clock.dart';
 
 class SymptomsSubScreen extends StatefulWidget {
@@ -27,6 +28,9 @@ class _SymptomsSubScreenState extends State<SymptomsSubScreen> {
   late DayLog _log;
   final TextEditingController _notesController = TextEditingController();
   final TextEditingController _customSymptomController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  final GlobalKey _bottomSaveKey = GlobalKey();
+  bool _isBottomSaveVisible = false;
 
   bool _flowExpanded = false;
   bool _dischargeExpanded = false;
@@ -82,13 +86,60 @@ class _SymptomsSubScreenState extends State<SymptomsSubScreen> {
         }
       }
     }
+
+    _scrollController.addListener(_updateBottomSaveVisibility);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _updateBottomSaveVisibility();
+    });
   }
 
   @override
   void dispose() {
+    _scrollController.removeListener(_updateBottomSaveVisibility);
+    _scrollController.dispose();
     _notesController.dispose();
     _customSymptomController.dispose();
     super.dispose();
+  }
+
+  void _updateBottomSaveVisibility() {
+    if (!mounted) return;
+    final targetContext = _bottomSaveKey.currentContext;
+    if (targetContext == null) return;
+    final renderBox = targetContext.findRenderObject() as RenderBox?;
+    if (renderBox == null || !renderBox.hasSize) return;
+
+    final pos = renderBox.localToGlobal(Offset.zero);
+    final size = renderBox.size;
+    final mediaQuery = MediaQuery.of(context);
+    final visibleTop = mediaQuery.padding.top + kToolbarHeight;
+    final visibleBottom = mediaQuery.size.height - mediaQuery.padding.bottom;
+
+    final isVisible = (pos.dy + size.height) > visibleTop && pos.dy < visibleBottom;
+    if (isVisible != _isBottomSaveVisible) {
+      setState(() {
+        _isBottomSaveVisible = isVisible;
+      });
+    }
+  }
+
+  Future<void> _saveAndPop() async {
+    final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+
+    // Idempotently commit the shared draft
+    final toSave = _log.copyWith(loggedAt: AppClock.now());
+    await storageService.saveLog(toSave);
+
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text("Saved ✓", style: TextStyle(fontWeight: FontWeight.w600)),
+        backgroundColor: CircaColors.ink,
+        duration: Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+    nav.pop(_log);
   }
 
   void _onBack() {
@@ -117,12 +168,43 @@ class _SymptomsSubScreenState extends State<SymptomsSubScreen> {
             "Symptoms",
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: CircaColors.ink),
           ),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: IgnorePointer(
+                ignoring: _isBottomSaveVisible,
+                child: AnimatedOpacity(
+                  opacity: _isBottomSaveVisible ? 0.0 : 1.0,
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOut,
+                  child: IconButton(
+                    icon: const Icon(Icons.check, color: CircaColors.brandSage),
+                    tooltip: 'Save',
+                    onPressed: _isBottomSaveVisible ? null : _saveAndPop,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
-        body: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+        body: NotificationListener<ScrollMetricsNotification>(
+          onNotification: (_) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              _updateBottomSaveVisibility();
+            });
+            return false;
+          },
+          child: SingleChildScrollView(
+            controller: _scrollController,
+            padding: EdgeInsets.fromLTRB(
+              26,
+              16,
+              26,
+              24 + MediaQuery.of(context).padding.bottom,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
               _buildSymptomToggle(
                 "Bleeding flow",
                 _flowExpanded,
@@ -238,48 +320,19 @@ class _SymptomsSubScreenState extends State<SymptomsSubScreen> {
 
               const SizedBox(height: 16),
               _buildNotesField(),
-              const SizedBox(height: 48),
+              const SizedBox(height: 24),
+              KeyedSubtree(
+                key: _bottomSaveKey,
+                child: CircaButton(
+                  label: "Save",
+                  onPressed: _saveAndPop,
+                ),
+              ),
+              const SizedBox(height: 16),
             ],
           ),
         ),
-        floatingActionButton: Padding(
-          padding: const EdgeInsets.only(bottom: 16),
-          child: FloatingActionButton.extended(
-            onPressed: () async {
-              final nav = Navigator.of(context);
-              final messenger = ScaffoldMessenger.of(context);
-              
-              // Idempotently commit the shared draft
-              final toSave = _log.copyWith(loggedAt: AppClock.now());
-              await storageService.saveLog(toSave);
-              
-              messenger.showSnackBar(
-                const SnackBar(
-                  content: Text("Saved ✓", style: TextStyle(fontWeight: FontWeight.w600)),
-                  backgroundColor: CircaColors.ink,
-                  duration: Duration(seconds: 2),
-                  behavior: SnackBarBehavior.floating,
-                ),
-              );
-              nav.pop(_log);
-            },
-            backgroundColor: CircaColors.accentSoft.withValues(alpha: 0.92),
-            foregroundColor: CircaColors.accentDeep,
-            elevation: 2,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(28),
-              side: const BorderSide(color: CircaColors.accent, width: 1.5),
-            ),
-            label: Text(
-              _log.date.isAtSameMomentAs(DateTime(AppClock.now().year, AppClock.now().month, AppClock.now().day))
-                  ? "Save today's log"
-                  : "Save this day's log",
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            icon: const Icon(Icons.check, size: 20),
-          ),
         ),
-        floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
       ),
     );
   }

@@ -9,8 +9,8 @@ import '../../utils/cycle_extractor.dart';
 import '../../utils/route_resolver.dart';
 import '../../utils/constants.dart';
 import '../common/components.dart';
-import '../track/symptoms_sub_screen.dart';
-import '../charts/charts_screen.dart';
+import '../common/horizontal_date_strip.dart';
+import '../track/track_hub_screen.dart';
 import '../common/circa_drawer.dart';
 import 'period_calendar_bottom_sheet.dart';
 import 'package:circa_app/utils/app_clock.dart';
@@ -379,31 +379,6 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       // Horizontal Date Slider (Top Section)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 26),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              DateFormat.yMMMM().format(_displayMonth).toUpperCase(),
-                              style: CircaColors.eyebrow.copyWith(fontSize: 12),
-                            ),
-                            if (!_isTodayInView || !_focusedDate.isAtSameMomentAs(today))
-                              GestureDetector(
-                                onTap: _resetToToday,
-                                child: const Text(
-                                  "Back to Today",
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: CircaColors.clay,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 10),
                       Builder(
                         builder: (context) {
                           final earliest = _focusedDate.isBefore(today) ? _focusedDate : today;
@@ -420,7 +395,25 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
                             rangeEnd: CycleMath.addDays(displayMax, 365),
                             showFertility: showFertility && !isPeriPostmenopause && !isPausePeriodTracking,
                           );
-                          return _buildHorizontalDateSlider(timelineShading, today);
+                          return CalendarStripSection(
+                            controller: _dateStripScrollController,
+                            anchorDate: _anchorDate,
+                            selectedDate: _focusedDate,
+                            today: today,
+                            displayMonth: _displayMonth,
+                            showBackToToday: !_isTodayInView || !_focusedDate.isAtSameMomentAs(today),
+                            onBackToToday: _resetToToday,
+                            timelineShading: timelineShading,
+                            virtualCenterIndex: _virtualCenterIndex,
+                            virtualTotalDays: _virtualTotalDays,
+                            onDateSelected: (date) {
+                              setState(() {
+                                _focusedDate = date;
+                                _displayMonth = DateTime(date.year, date.month, 1);
+                              });
+                              _scrollToFocusedDate(animate: true);
+                            },
+                          );
                         },
                       ),
                       const SizedBox(height: 24),
@@ -612,27 +605,17 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
       ),
       title: GestureDetector(
         onTap: _resetToToday,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            CircaLogo(size: 20, angle: angle, color: CircaColors.brandSage),
-            const SizedBox(width: 8),
-            const Text(
-              "circa",
-              textHeightBehavior: TextHeightBehavior(
-                applyHeightToFirstAscent: false,
-                applyHeightToLastDescent: false,
-              ),
-              style: TextStyle(
-                fontSize: 19,
-                height: 1.1,
-                fontWeight: FontWeight.w600,
-                letterSpacing: -0.19,
-                color: CircaColors.brandSage,
-              ),
-            ),
-          ],
+        child: CircaHeaderLockup(
+          title: "circa",
+          logoSize: 20,
+          angle: angle,
+          logoColor: CircaColors.brandSage,
+          textStyle: const TextStyle(
+            fontSize: 19,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.19,
+            color: CircaColors.brandSage,
+          ),
         ),
       ),
       actions: [
@@ -643,125 +626,6 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
         ),
         const SizedBox(width: 8),
       ],
-    );
-  }
-
-  Widget _buildHorizontalDateSlider(
-    CycleTimelineShading timelineShading,
-    DateTime today,
-  ) {
-    return SizedBox(
-      height: 66,
-      child: ScrollConfiguration(
-        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-        child: ListView.builder(
-          controller: _dateStripScrollController,
-          scrollDirection: Axis.horizontal,
-          physics: const _DateStripSnapPhysics(),
-          itemCount: _virtualTotalDays,
-          itemExtent: 60.0,
-        itemBuilder: (context, index) {
-          final offsetDays = index - _virtualCenterIndex;
-          final date = CycleMath.addDays(_anchorDate, offsetDays);
-          final isFocused = date.year == _focusedDate.year &&
-              date.month == _focusedDate.month &&
-              date.day == _focusedDate.day;
-          final isToday = date.year == today.year &&
-              date.month == today.month &&
-              date.day == today.day;
-          final isRecorded = timelineShading.isRecordedPeriod(date);
-          final isPredicted = !isRecorded && timelineShading.isPredictedPeriod(date);
-          final isFertile = !isRecorded && !isPredicted && timelineShading.isFertile(date);
-          final weekdayStr = DateFormat("E").format(date).substring(0, 3).toUpperCase();
-          final dayNum = date.day;
-
-          final Color bgColor;
-          if (isRecorded) {
-            bgColor = CircaColors.clay.withValues(alpha: 0.16);
-          } else if (isPredicted) {
-            bgColor = CircaColors.clay.withValues(alpha: 0.08);
-          } else if (isFertile) {
-            bgColor = CircaColors.accent.withValues(alpha: 0.18);
-          } else {
-            bgColor = CircaColors.paper;
-          }
-
-          return GestureDetector(
-            onTap: () {
-              setState(() {
-                _focusedDate = date;
-                _displayMonth = DateTime(date.year, date.month, 1);
-              });
-              _scrollToFocusedDate(animate: true);
-            },
-            child: Container(
-              width: 52,
-              margin: const EdgeInsets.only(right: 8),
-              decoration: BoxDecoration(
-                color: bgColor,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: isFocused
-                      ? CircaColors.clay
-                      : (isToday
-                          ? CircaColors.ink
-                          : (isPredicted ? CircaColors.clay.withValues(alpha: 0.35) : CircaColors.line)),
-                  width: isFocused ? 2.5 : (isToday ? 2.0 : 1.5),
-                ),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    weekdayStr,
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      color: isFocused ? CircaColors.clay : CircaColors.muted,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        "$dayNum",
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: isFocused ? CircaColors.clay : CircaColors.ink,
-                        ),
-                      ),
-                      if (isRecorded) ...[
-                        const SizedBox(width: 3),
-                        Container(
-                          width: 5,
-                          height: 5,
-                          decoration: const BoxDecoration(
-                            color: CircaColors.clay,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ] else if (isPredicted) ...[
-                        const SizedBox(width: 3),
-                        Container(
-                          width: 5,
-                          height: 5,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: CircaColors.clay, width: 1.2),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-        ),
-      ),
     );
   }
 
@@ -826,13 +690,12 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
   }
 
   void _openSymptomsTracker() async {
-    final existing = widget.storage.getLogForDate(_focusedDate);
-    final draft = existing?.copyWith() ?? DayLog(date: _focusedDate, loggedAt: AppClock.now());
-
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => SymptomsSubScreen(
-          draft: draft,
+        builder: (_) => TrackHubScreen(
+          date: _focusedDate,
+          storage: widget.storage,
+          data: widget.data,
         ),
       ),
     );
@@ -1231,65 +1094,4 @@ class _NotesEditorSheetState extends State<_NotesEditorSheet> {
       ),
     );
   }
-}
-
-/// Snaps horizontal date strip scrolls so each day pill centers cleanly in the viewport.
-class _DateStripSnapPhysics extends BouncingScrollPhysics {
-  final double itemExtent;
-  final double pillHalfWidth;
-
-  const _DateStripSnapPhysics({
-    super.parent,
-    this.itemExtent = 60.0,
-    this.pillHalfWidth = 26.0,
-  });
-
-  @override
-  _DateStripSnapPhysics applyTo(ScrollPhysics? ancestor) {
-    return _DateStripSnapPhysics(
-      parent: buildParent(ancestor),
-      itemExtent: itemExtent,
-      pillHalfWidth: pillHalfWidth,
-    );
-  }
-
-  double _getTargetPixels(ScrollMetrics position, Tolerance tolerance, double velocity) {
-    final snapBase = -(position.viewportDimension / 2) + pillHalfWidth;
-    double page = (position.pixels - snapBase) / itemExtent;
-
-    if (velocity.abs() >= tolerance.velocity) {
-      final sim = super.createBallisticSimulation(position, velocity);
-      if (sim != null) {
-        page = (sim.x(2.0) - snapBase) / itemExtent;
-      } else {
-        page += velocity > 0 ? 0.5 : -0.5;
-      }
-    }
-
-    return (snapBase + page.roundToDouble() * itemExtent)
-        .clamp(position.minScrollExtent, position.maxScrollExtent);
-  }
-
-  @override
-  Simulation? createBallisticSimulation(ScrollMetrics position, double velocity) {
-    if ((velocity <= 0.0 && position.pixels <= position.minScrollExtent) ||
-        (velocity >= 0.0 && position.pixels >= position.maxScrollExtent)) {
-      return super.createBallisticSimulation(position, velocity);
-    }
-    final Tolerance tolerance = toleranceFor(position);
-    final double target = _getTargetPixels(position, tolerance, velocity);
-    if (target != position.pixels) {
-      return ScrollSpringSimulation(
-        spring,
-        position.pixels,
-        target,
-        velocity,
-        tolerance: tolerance,
-      );
-    }
-    return null;
-  }
-
-  @override
-  bool get allowImplicitScrolling => false;
 }

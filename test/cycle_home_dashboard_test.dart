@@ -7,7 +7,7 @@ import 'package:circa_app/theme/colors.dart';
 import 'package:circa_app/screens/home/cycle_home_screen.dart';
 import 'package:circa_app/screens/home/period_calendar_bottom_sheet.dart';
 import 'package:circa_app/screens/settings/settings_screen.dart';
-import 'package:circa_app/screens/track/symptoms_sub_screen.dart';
+import 'package:circa_app/screens/track/track_hub_screen.dart';
 import 'package:circa_app/services/storage_service.dart';
 import 'package:circa_app/models/onboarding_data.dart';
 import 'package:circa_app/models/user_profile.dart';
@@ -152,7 +152,7 @@ void main() {
     expect(find.text('Log Period'), findsOneWidget);
   });
 
-  testWidgets('Tapping Symptoms card navigates to SymptomsSubScreen for the focused date', (WidgetTester tester) async {
+  testWidgets('Tapping Symptoms card navigates to TrackHubScreen for the focused date', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(800, 1200);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() => tester.view.resetPhysicalSize());
@@ -170,8 +170,8 @@ void main() {
     await tester.tap(symptomsCardFinder);
     await tester.pumpAndSettle();
 
-    // Verify SymptomsSubScreen is pushed
-    expect(find.byType(SymptomsSubScreen), findsOneWidget);
+    // Verify TrackHubScreen is pushed
+    expect(find.byType(TrackHubScreen), findsOneWidget);
     expect(find.text('Symptoms'), findsOneWidget);
   });
 

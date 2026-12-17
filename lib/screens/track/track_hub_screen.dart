@@ -8,7 +8,9 @@ import '../../utils/route_resolver.dart';
 import '../../models/day_log.dart';
 import '../../services/storage_service.dart';
 import '../../utils/cycle_math.dart';
+import '../../utils/cycle_extractor.dart';
 import '../common/components.dart';
+import '../common/horizontal_date_strip.dart';
 import 'symptoms_sub_screen.dart';
 import 'package:circa_app/utils/app_clock.dart';
 
@@ -32,14 +34,22 @@ class TrackHubScreen extends StatefulWidget {
 
 class _TrackHubScreenState extends State<TrackHubScreen> {
   late DayLog _log;
+  late DateTime _anchorDate;
   late DateTime _selectedDate;
+  late DateTime _visibleMonth;
+  bool _isTodayInView = true;
   late ScrollController _dateScrollController;
 
   @override
   void initState() {
     super.initState();
+    final now = AppClock.now();
+    _anchorDate = DateTime(now.year, now.month, now.day);
     _selectedDate = DateTime(widget.date.year, widget.date.month, widget.date.day);
+    _visibleMonth = DateTime(_selectedDate.year, _selectedDate.month, 1);
+    _isTodayInView = _selectedDate.isAtSameMomentAs(_anchorDate);
     _dateScrollController = ScrollController();
+    _dateScrollController.addListener(_onDateStripScroll);
 
     if (widget.initialDraft != null) {
       _log = widget.initialDraft!;
@@ -59,6 +69,7 @@ class _TrackHubScreenState extends State<TrackHubScreen> {
 
   @override
   void dispose() {
+    _dateScrollController.removeListener(_onDateStripScroll);
     _dateScrollController.dispose();
     super.dispose();
   }
@@ -92,31 +103,63 @@ class _TrackHubScreenState extends State<TrackHubScreen> {
     if (picked != null && mounted) {
       final normPicked = DateTime(picked.year, picked.month, picked.day);
       if (normPicked.isAfter(today)) return;
+      _selectDate(normPicked);
+    }
+  }
 
+  void _selectDate(DateTime date) {
+    final normDate = CycleMath.normalizeDate(date);
+    setState(() {
+      _selectedDate = normDate;
+      _visibleMonth = DateTime(normDate.year, normDate.month, 1);
+      final existing = widget.storage.getLogForDate(normDate);
+      if (existing != null) {
+        _log = existing.copyWith();
+      } else {
+        _log = DayLog(date: normDate, loggedAt: AppClock.now());
+      }
+    });
+    _scrollToSelectedDate(animate: true);
+  }
+
+  void _onDateStripScroll() {
+    if (!_dateScrollController.hasClients) return;
+    final viewportWidth = MediaQuery.of(context).size.width;
+    final centerOffset = _dateScrollController.offset + (viewportWidth / 2);
+    final centerIndex = (centerOffset / HorizontalDateStrip.itemExtent).floor();
+    final offsetDays = centerIndex - HorizontalDateStrip.defaultVirtualCenterIndex;
+    final visibleDate = CycleMath.addDays(_anchorDate, offsetDays);
+
+    final todayOffset =
+        HorizontalDateStrip.defaultVirtualCenterIndex * HorizontalDateStrip.itemExtent;
+    final scrollOffset = _dateScrollController.offset;
+    final isTodayInView =
+        (todayOffset + HorizontalDateStrip.pillWidth >= scrollOffset) &&
+        (todayOffset <= scrollOffset + viewportWidth);
+
+    final monthChanged =
+        visibleDate.month != _visibleMonth.month || visibleDate.year != _visibleMonth.year;
+    final viewChanged = isTodayInView != _isTodayInView;
+
+    if (monthChanged || viewChanged) {
       setState(() {
-        _selectedDate = normPicked;
-        final existing = widget.storage.getLogForDate(normPicked);
-        if (existing != null) {
-          _log = existing.copyWith();
-        } else {
-          _log = DayLog(date: normPicked, loggedAt: AppClock.now());
-        }
+        if (monthChanged) _visibleMonth = DateTime(visibleDate.year, visibleDate.month, 1);
+        if (viewChanged) _isTodayInView = isTodayInView;
       });
-      _scrollToSelectedDate(animate: true);
     }
   }
 
   void _scrollToSelectedDate({bool animate = true}) {
     if (!_dateScrollController.hasClients) return;
-    final today = DateTime(AppClock.now().year, AppClock.now().month, AppClock.now().day);
-    final daysAgo = today.difference(_selectedDate).inDays;
-    final totalDays = daysAgo > 180 ? daysAgo + 30 : 180;
-    final selectedIndex = totalDays - daysAgo;
-
-    const itemWidth = 54.0;
-    final screenWidth = MediaQuery.of(context).size.width - 52.0;
-    final targetOffset = (selectedIndex * itemWidth) - (screenWidth / 2) + (itemWidth / 2);
-    final clampedOffset = targetOffset.clamp(0.0, _dateScrollController.position.maxScrollExtent);
+    final daysDiff = CycleMath.daysBetween(_anchorDate, _selectedDate);
+    final targetIndex = HorizontalDateStrip.defaultVirtualCenterIndex + daysDiff;
+    final viewportWidth = MediaQuery.of(context).size.width;
+    final targetOffset =
+        (targetIndex * HorizontalDateStrip.itemExtent) - (viewportWidth / 2) + 26.0;
+    final clampedOffset = targetOffset.clamp(
+      _dateScrollController.position.minScrollExtent,
+      _dateScrollController.position.maxScrollExtent,
+    );
 
     if (animate) {
       _dateScrollController.animateTo(
@@ -129,82 +172,81 @@ class _TrackHubScreenState extends State<TrackHubScreen> {
     }
   }
 
-  Widget _buildHorizontalDateStrip() {
-    final today = DateTime(AppClock.now().year, AppClock.now().month, AppClock.now().day);
-    final daysAgo = today.difference(_selectedDate).inDays;
-    final totalDays = daysAgo > 180 ? daysAgo + 30 : 180;
+  CycleTimelineShading _buildTimelineShading(DateTime today) {
+    final storedLogs = widget.storage.getAllLogs();
+    final effectiveLogs = storedLogs
+        .where((l) => !CycleMath.normalizeDate(l.date).isAtSameMomentAs(_selectedDate))
+        .toList()
+      ..add(_log);
 
-    return SizedBox(
-      height: 60,
-      child: ListView.builder(
-        controller: _dateScrollController,
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        itemCount: totalDays + 1,
-        itemBuilder: (context, index) {
-          final date = today.subtract(Duration(days: totalDays - index));
-          final isSelected = date.year == _selectedDate.year &&
-              date.month == _selectedDate.month &&
-              date.day == _selectedDate.day;
+    final profile = widget.storage.profile;
+    final lmp = widget.storage.mostRecentPeriodStart ??
+        profile?.lastPeriod ??
+        widget.data.lastPeriod;
+    final cycleLengthInDays = effectiveLogs.isNotEmpty
+        ? CycleExtractor.calculatePredictedCycleLength(
+            effectiveLogs,
+            fallbackCycleLength: profile?.cycleLengthInDays ?? 28,
+          )
+        : (profile?.cycleLengthInDays ?? 28);
+    final periodLengthInDays = effectiveLogs.isNotEmpty
+        ? CycleExtractor.calculatePredictedPeriodLength(
+            effectiveLogs,
+            fallbackPeriodLength:
+                profile?.periodLengthInDays ?? widget.data.periodLengthInDays ?? 4,
+          )
+        : (profile?.periodLengthInDays ?? widget.data.periodLengthInDays ?? 4);
 
-          final dayStr = date.day.toString();
-          final monthStr = DateFormat("MMM").format(date).toUpperCase();
+    final isPeriPostmenopause =
+        widget.storage.getSetting('periPostmenopause', defaultValue: false) == true;
+    final isPausePeriodTracking =
+        widget.storage.getSetting('pausePeriodTracking', defaultValue: false) == true;
+    final showFertility =
+        (profile?.showFertility ?? widget.data.showFertility ?? false) &&
+            !isPeriPostmenopause &&
+            !isPausePeriodTracking;
 
-          return GestureDetector(
-            onTap: () {
-              if (isSelected) return;
-              setState(() {
-                _selectedDate = date;
-                final existing = widget.storage.getLogForDate(date);
-                if (existing != null) {
-                  _log = existing.copyWith();
-                } else {
-                  _log = DayLog(date: date, loggedAt: AppClock.now());
-                }
-              });
-              _scrollToSelectedDate(animate: true);
-            },
-            child: Container(
-              width: 46,
-              height: 46,
-              margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: CircaColors.paper,
-                border: Border.all(
-                  color: isSelected ? CircaColors.accent : CircaColors.line,
-                  width: isSelected ? 2.5 : 1.0,
-                ),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    dayStr,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: isSelected ? CircaColors.ink : CircaColors.ink.withValues(alpha: 0.8),
-                      height: 1.0,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    monthStr,
-                    style: TextStyle(
-                      fontSize: 8.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.3,
-                      color: isSelected ? CircaColors.accent : CircaColors.muted,
-                      height: 1.0,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
+    final earliest = _selectedDate.isBefore(today) ? _selectedDate : today;
+    final latest = _selectedDate.isAfter(today) ? _selectedDate : today;
+    final displayMin = _visibleMonth.isBefore(earliest) ? _visibleMonth : earliest;
+    final displayMax = _visibleMonth.isAfter(latest) ? _visibleMonth : latest;
+
+    return CycleMath.buildTimelineShading(
+      allLogs: effectiveLogs,
+      fallbackLastPeriod: lmp,
+      cycleLengthInDays: cycleLengthInDays,
+      periodLengthInDays: periodLengthInDays,
+      today: today,
+      rangeStart: CycleMath.addDays(displayMin, -365),
+      rangeEnd: CycleMath.addDays(displayMax, 365),
+      showFertility: showFertility,
+    );
+  }
+
+  Widget _buildHorizontalDateStrip(DateTime today) {
+    final timelineShading = _buildTimelineShading(today);
+    return CalendarStripSection(
+      controller: _dateScrollController,
+      anchorDate: _anchorDate,
+      selectedDate: _selectedDate,
+      today: today,
+      displayMonth: _visibleMonth,
+      showBackToToday: !_isTodayInView || !_selectedDate.isAtSameMomentAs(today),
+      onBackToToday: () {
+        setState(() {
+          _isTodayInView = true;
+        });
+        _selectDate(today);
+      },
+      timelineShading: timelineShading,
+      onDateSelected: (date) {
+        if (date.year == _selectedDate.year &&
+            date.month == _selectedDate.month &&
+            date.day == _selectedDate.day) {
+          return;
+        }
+        _selectDate(date);
+      },
     );
   }
 
@@ -422,21 +464,25 @@ class _TrackHubScreenState extends State<TrackHubScreen> {
       appBar: AppBar(
         backgroundColor: CircaColors.bg,
         elevation: 0,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1.5),
+          child: Container(color: CircaColors.line, height: 1.5),
+        ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: CircaColors.ink),
           onPressed: () => Navigator.pop(context),
         ),
         centerTitle: true,
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const CircaLogo(size: 17),
-            const SizedBox(width: 8),
-            const Text(
-              "Track",
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: CircaColors.ink),
-            ),
-          ],
+        title: CircaHeaderLockup(
+          title: "Track",
+          logoSize: 17,
+          angle: widget.storage.computeLogoAngle(_selectedDate),
+          logoColor: CircaColors.brandSage,
+          textStyle: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+            color: CircaColors.ink,
+          ),
         ),
         actions: [
           IconButton(
@@ -450,60 +496,71 @@ class _TrackHubScreenState extends State<TrackHubScreen> {
         children: [
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildHorizontalDateStrip(),
-                  const SizedBox(height: 16),
-                  Text(title, style: CircaColors.title),
-                  const SizedBox(height: 32),
-                  
-                  // Period Buttons — shown only for personas who bleed
-                  if (showPeriodButtons) _buildPeriodButtons(),
-                  if (showPeriodButtons) const SizedBox(height: 24),
-                  
-                  // Symptoms Row
-                  _buildHubRow(
-                    "Symptoms", 
-                    symptomCount > 0 ? "$symptomCount logged" : "Log how you're feeling, add notes", 
-                    _openSymptoms,
-                    showChevron: true,
-                    isActive: symptomCount > 0,
-                  ),
-                  
-                  const SizedBox(height: 12),
-                  
-                  // BBT Row
-                  _buildHubRow(
-                    "Basal Body Temp", 
-                    _log.basalBodyTemperature != null ? "${_log.basalBodyTemperature}°" : "Add temp", 
-                    _openBBTSheet,
-                    isActive: _log.basalBodyTemperature != null,
-                  ),
-                  
-                  const SizedBox(height: 12),
-                  
-                  // Intercourse Row
-                  _buildHubRow(
-                    "Log intercourse", 
-                    _log.intercourseProtected != null 
-                        ? (_log.intercourseProtected! ? "With protection" : "Without protection") 
-                        : "None", 
-                    _openIntercourseSheet,
-                    isActive: _log.intercourseProtected != null,
-                  ),
-                  
-                  const SizedBox(height: 12),
-                  
-                  // Contraception Row
-                  _buildHubRow(
-                    "Started contraception / IUD", 
-                    _log.contraceptionType ?? "None", 
-                    _openContraceptionSheet,
-                    isActive: _log.contraceptionType != null,
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildHorizontalDateStrip(today),
+                    const SizedBox(height: 16),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 26),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title, style: CircaColors.title),
+                        const SizedBox(height: 20),
+                        
+                        // Period Buttons — shown only for personas who bleed
+                        if (showPeriodButtons) _buildPeriodButtons(),
+                        if (showPeriodButtons) const SizedBox(height: 16),
+                        
+                        // Symptoms Row
+                        _buildHubRow(
+                          "Symptoms", 
+                          symptomCount > 0 ? "$symptomCount logged" : "Log how you're feeling, add notes", 
+                          _openSymptoms,
+                          showChevron: true,
+                          isActive: symptomCount > 0,
+                        ),
+                        
+                        const SizedBox(height: 12),
+                        
+                        // BBT Row
+                        _buildHubRow(
+                          "Basal Body Temp", 
+                          _log.basalBodyTemperature != null ? "${_log.basalBodyTemperature}°" : "Add temp", 
+                          _openBBTSheet,
+                          isActive: _log.basalBodyTemperature != null,
+                        ),
+                        
+                        const SizedBox(height: 12),
+                        
+                        // Intercourse Row
+                        _buildHubRow(
+                          "Log intercourse", 
+                          _log.intercourseProtected != null 
+                              ? (_log.intercourseProtected! ? "With protection" : "Without protection") 
+                              : "None", 
+                          _openIntercourseSheet,
+                          isActive: _log.intercourseProtected != null,
+                        ),
+                        
+                        const SizedBox(height: 12),
+                        
+                        // Contraception Row
+                        _buildHubRow(
+                          "Started contraception / IUD", 
+                          _log.contraceptionType ?? "None", 
+                          _openContraceptionSheet,
+                          isActive: _log.contraceptionType != null,
+                        ),
+                      ],
+                    ),
                   ),
                 ],
+                ),
               ),
             ),
           ),
@@ -643,39 +700,55 @@ class _TrackHubScreenState extends State<TrackHubScreen> {
   }
 
   Widget _periodBtn(String title, String sub, bool isLogged, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
-        decoration: BoxDecoration(
-          color: isLogged ? CircaColors.apricot : CircaColors.accentSoft,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: isLogged ? CircaColors.clay : CircaColors.accent,
-            width: 1.5,
+    final borderColor =
+        isLogged ? CircaColors.clay : CircaColors.brandSage.withValues(alpha: 0.35);
+    final textColor = isLogged ? CircaColors.clay : CircaColors.brandSage;
+    return Material(
+      color: isLogged ? CircaColors.apricot : Colors.transparent,
+      borderRadius: BorderRadius.circular(24),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(24),
+        splashColor: CircaColors.accentSoft,
+        highlightColor: CircaColors.accentSoft.withValues(alpha: 0.65),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: borderColor,
+              width: isLogged ? 1.5 : 1.0,
+            ),
           ),
-        ),
-        child: Column(
-          children: [
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                fontSize: 14,
-                color: isLogged ? CircaColors.clay : CircaColors.accentDeep,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13.5,
+                  height: 1.15,
+                  color: textColor,
+                ),
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              sub,
-              textAlign: TextAlign.center,
-              style: CircaColors.helpText.copyWith(
-                fontSize: 12,
-                color: isLogged ? CircaColors.clay.withValues(alpha: 0.8) : CircaColors.accentDeep.withValues(alpha: 0.8),
+              const SizedBox(height: 1),
+              Text(
+                sub,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: CircaColors.helpText.copyWith(
+                  fontSize: 10.5,
+                  height: 1.15,
+                  color: textColor.withValues(alpha: 0.8),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

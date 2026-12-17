@@ -212,16 +212,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           icon: const Icon(Icons.arrow_back, color: CircaColors.ink),
           onPressed: () => Navigator.pop(context),
         ),
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const CircaLogo(size: 17),
-            const SizedBox(width: 8),
-            const Text(
-              "Settings",
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: CircaColors.ink),
-            ),
-          ],
+        title: const CircaHeaderLockup(
+          title: "Settings",
+          logoSize: 17,
+          textStyle: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: CircaColors.ink),
         ),
       ),
       body: SingleChildScrollView(

@@ -492,27 +492,17 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
           onPressed: () => Scaffold.of(context).openDrawer(),
         ),
       ),
-      title: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          CircaLogo(size: 20, angle: angle, color: CircaColors.brandSage),
-          const SizedBox(width: 8),
-          const Text(
-            "circa",
-            textHeightBehavior: TextHeightBehavior(
-              applyHeightToFirstAscent: false,
-              applyHeightToLastDescent: false,
-            ),
-            style: TextStyle(
-              fontSize: 19,
-              height: 1.1,
-              fontWeight: FontWeight.w600,
-              letterSpacing: -0.19,
-              color: CircaColors.brandSage,
-            ),
-          ),
-        ],
+      title: CircaHeaderLockup(
+        title: "circa",
+        logoSize: 20,
+        angle: angle,
+        logoColor: CircaColors.brandSage,
+        textStyle: const TextStyle(
+          fontSize: 19,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.19,
+          color: CircaColors.brandSage,
+        ),
       ),
       actions: const [
         SizedBox(width: 48),

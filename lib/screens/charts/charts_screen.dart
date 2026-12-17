@@ -106,20 +106,15 @@ class ChartsScreen extends StatelessWidget {
         onPressed: () => Navigator.pop(context),
       ),
       centerTitle: true,
-      title: const Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          CircaLogo(size: 16, color: CircaColors.brandSage),
-          SizedBox(width: 8),
-          Text(
-            'Charts',
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w600,
-              color: CircaColors.brandSage,
-            ),
-          ),
-        ],
+      title: const CircaHeaderLockup(
+        title: 'Charts',
+        logoSize: 16,
+        logoColor: CircaColors.brandSage,
+        textStyle: TextStyle(
+          fontSize: 17,
+          fontWeight: FontWeight.w600,
+          color: CircaColors.brandSage,
+        ),
       ),
       actions: [
         IconButton(
