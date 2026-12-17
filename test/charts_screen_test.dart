@@ -8,6 +8,7 @@ import 'package:circa_app/models/day_log.dart';
 import 'package:circa_app/models/user_profile.dart';
 import 'package:circa_app/screens/charts/chart_tracker_models.dart';
 import 'package:circa_app/screens/charts/charts_screen.dart';
+import 'package:circa_app/screens/charts/tracker_sparkline_card.dart';
 import 'package:circa_app/screens/charts/tracker_symbol_painter.dart';
 import 'package:circa_app/services/storage_service.dart';
 import 'package:circa_app/utils/app_clock.dart';
@@ -399,6 +400,300 @@ void main() {
       expect(find.text('Menopause mode charts'), findsOneWidget);
       expect(find.text('Hot flashes'), findsOneWidget);
       expect(find.text('Night sweats'), findsOneWidget);
+
+      await tester.binding.setSurfaceSize(null);
+    });
+  });
+
+  group('TrackerSparklineCard & Row Label Tap', () {
+    test('Maps ordinal, numeric BBT, and binary presence logs across month dates', () {
+      final trackers = {
+        for (final t in ChartTrackerRegistry.trackersForMode(ChartMode.cycle))
+          t.id: t,
+      };
+
+      final logs = [
+        DayLog(
+          date: DateTime(2026, 12, 2),
+          loggedAt: fixedNow,
+          bleedingFlowLevel: 'Light',
+          basalBodyTemperature: 36.4,
+          intercourseProtected: true,
+          symptoms: const {'Cramps': 'Mild'},
+        ),
+        DayLog(
+          date: DateTime(2026, 12, 5),
+          loggedAt: fixedNow,
+          bleedingFlowLevel: 'Heavy',
+          basalBodyTemperature: 36.9,
+          symptoms: const {'Cramps': 'Severe'},
+        ),
+      ];
+
+      final crampsSeries = TrackerSparklineSeries.fromLogs(
+        tracker: trackers['cramps']!,
+        month: DateTime(2026, 12, 1),
+        allLogs: logs,
+      );
+      expect(crampsSeries.kind, SparklineSeriesKind.ordinal);
+      expect(crampsSeries.daysInMonth, 31);
+      expect(crampsSeries.loggedCount, 2);
+      expect(crampsSeries.points[1].value, 1.0); // Dec 2 -> Mild
+      expect(crampsSeries.points[2].value, isNull); // Dec 3 -> unlogged
+      expect(crampsSeries.points[4].value, 3.0); // Dec 5 -> Severe
+
+      final bbtSeries = TrackerSparklineSeries.fromLogs(
+        tracker: trackers['basal_body_temp']!,
+        month: DateTime(2026, 12, 1),
+        allLogs: logs,
+      );
+      expect(bbtSeries.kind, SparklineSeriesKind.numeric);
+      expect(bbtSeries.minLabel, '36.4°');
+      expect(bbtSeries.maxLabel, '36.9°');
+      expect(bbtSeries.points[1].value, 36.4);
+      expect(bbtSeries.points[4].value, 36.9);
+
+      final intercourseSeries = TrackerSparklineSeries.fromLogs(
+        tracker: trackers['intercourse']!,
+        month: DateTime(2026, 12, 1),
+        allLogs: logs,
+      );
+      expect(intercourseSeries.kind, SparklineSeriesKind.binary);
+      expect(intercourseSeries.points[0].value, 0.0); // Dec 1 -> unlogged (0)
+      expect(intercourseSeries.points[1].value, 1.0); // Dec 2 -> logged (1)
+      expect(intercourseSeries.points[4].value, 0.0); // Dec 5 -> unlogged (0)
+    });
+
+    testWidgets(
+        'Tapping row label opens floating sparkline card, switches rows, scrubs, and dismisses',
+        (tester) async {
+      await tester.runAsync(() async {
+        await storage.saveProfile(UserProfile(
+          cycleType: CycleType.periods,
+          lastPeriod: DateTime(2026, 12, 1),
+          showFertility: false,
+        ));
+        await storage.saveLog(DayLog(
+          date: DateTime(2026, 12, 1),
+          loggedAt: fixedNow,
+          periodStarted: true,
+          symptoms: const {'Cramps': 'Mild'},
+          intercourseProtected: true,
+        ));
+        await storage.saveLog(DayLog(
+          date: DateTime(2026, 12, 15),
+          loggedAt: fixedNow,
+          symptoms: const {'Cramps': 'Severe'},
+        ));
+      });
+
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChartsScreen(storage: storage),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Tap Cramps row label in sticky left column (Cycle mode defaults to Cycle tab)
+      await tester.tap(find.byKey(const ValueKey('y_axis_label_cramps')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('tracker_sparkline_card')), findsOneWidget);
+      expect(find.text('Cycle · Dec 1 – Dec 15'), findsOneWidget);
+      expect(find.text('Cycle · Dec 1 – Dec 15 · 2 days logged'), findsOneWidget);
+      expect(find.text('D1'), findsAtLeastNWidgets(1));
+      expect(find.text('D15'), findsAtLeastNWidgets(1));
+
+      // Scrub/tap on the sparkline touch area (far left ~ D1 · Dec 1)
+      final touchArea = find.byKey(const ValueKey('sparkline_touch_area'));
+      final topLeft = tester.getTopLeft(touchArea);
+      await tester.tapAt(topLeft + const Offset(2, 20));
+      await tester.pumpAndSettle();
+      expect(find.text('D1 · Dec 1 · Mild'), findsOneWidget);
+
+      // Switch to Month tab and verify sparkline syncs to Month (Dec 2026, 1..31)
+      await tester.tap(find.byKey(const ValueKey('time_segment_monthly')));
+      await tester.pumpAndSettle();
+      await tester.longPress(find.byKey(const ValueKey('y_axis_label_cramps')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('tracker_sparkline_card')), findsOneWidget);
+      expect(find.text('Dec 2026'), findsAtLeastNWidgets(1));
+      expect(find.text('Dec 2026 · 2 days logged'), findsOneWidget);
+      expect(find.text('1'), findsAtLeastNWidgets(1));
+      expect(find.text('10'), findsAtLeastNWidgets(1));
+      expect(find.text('20'), findsAtLeastNWidgets(1));
+      expect(find.text('31'), findsAtLeastNWidgets(1));
+
+      // Switch directly to Intercourse row
+      await tester.tap(find.byKey(const ValueKey('y_axis_label_intercourse')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('tracker_sparkline_card')), findsOneWidget);
+      expect(find.text('Dec 2026 · 1 day logged'), findsOneWidget);
+
+      // Close via × button
+      await tester.tap(find.byKey(const ValueKey('sparkline_close_button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('tracker_sparkline_card')), findsNothing);
+
+      // Re-open and dismiss by tapping outside (on the top header cell)
+      await tester.tap(find.byKey(const ValueKey('y_axis_label_cramps')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('tracker_sparkline_card')), findsOneWidget);
+
+      await tester.tap(find.text('Tracked logs').first);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('tracker_sparkline_card')), findsNothing);
+
+      await tester.binding.setSurfaceSize(null);
+    });
+
+    test('Maps custom DateTimeRange cleanly with evenly spaced X-axis labels', () {
+      final trackers = {
+        for (final t in ChartTrackerRegistry.trackersForMode(ChartMode.cycle))
+          t.id: t,
+      };
+      final logs = [
+        DayLog(
+          date: DateTime(2026, 12, 3),
+          loggedAt: fixedNow,
+          symptoms: const {'Fatigue': 'Moderate'},
+        ),
+        DayLog(
+          date: DateTime(2026, 12, 12),
+          loggedAt: fixedNow,
+          symptoms: const {'Fatigue': 'Severe'},
+        ),
+      ];
+
+      final rangeSeries = TrackerSparklineSeries.fromCustomRange(
+        tracker: trackers['fatigue']!,
+        range: DateTimeRange(
+          start: DateTime(2026, 12, 1),
+          end: DateTime(2026, 12, 15),
+        ),
+        allLogs: logs,
+      );
+
+      expect(rangeSeries.contextLabel, 'Dec 1 – Dec 15');
+      expect(rangeSeries.points.length, 15);
+      expect(rangeSeries.loggedCount, 2);
+      expect(rangeSeries.xAxisLabels, ['Dec 1', 'Dec 6', 'Dec 10', 'Dec 15']);
+      expect(rangeSeries.points[2].value, 2.0); // Dec 3 -> Moderate
+      expect(rangeSeries.points[11].value, 3.0); // Dec 12 -> Severe
+    });
+
+    testWidgets(
+        'Segmented control shows only Cycle, Month, Range evenly across full width',
+        (tester) async {
+      await tester.runAsync(() async {
+        await storage.saveProfile(UserProfile(
+          cycleType: CycleType.periods,
+          lastPeriod: DateTime(2026, 12, 1),
+          showFertility: false,
+        ));
+      });
+
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChartsScreen(storage: storage),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('30 Days'), findsNothing);
+      expect(find.text('Cycle'), findsOneWidget);
+      expect(find.text('Month'), findsOneWidget);
+      expect(find.text('Range'), findsOneWidget);
+
+      final containerWidth = tester
+          .getSize(find.byKey(const ValueKey('charts_time_segmented_control')))
+          .width;
+      // Full width minus 12px horizontal padding on each side (390 - 24 = 366)
+      expect(containerWidth, closeTo(366.0, 1.0));
+
+      final cycleW = tester
+          .getSize(find.byKey(const ValueKey('time_segment_currentCycle')))
+          .width;
+      final monthW = tester
+          .getSize(find.byKey(const ValueKey('time_segment_monthly')))
+          .width;
+      final rangeW = tester
+          .getSize(find.byKey(const ValueKey('time_segment_customRange')))
+          .width;
+      expect(cycleW, closeTo(monthW, 0.5));
+      expect(monthW, closeTo(rangeW, 0.5));
+
+      await tester.binding.setSurfaceSize(null);
+    });
+
+    testWidgets(
+        'Tapping Range opens circa modal calendar sheet, replaces prompt with selected range, and syncs Charts + sparkline',
+        (tester) async {
+      await tester.runAsync(() async {
+        await storage.saveProfile(UserProfile(
+          cycleType: CycleType.periods,
+          lastPeriod: DateTime(2026, 12, 1),
+          showFertility: true,
+        ));
+        await storage.saveLog(DayLog(
+          date: DateTime(2026, 12, 1),
+          loggedAt: fixedNow,
+          periodStarted: true,
+          bleedingFlowLevel: 'Medium',
+        ));
+        await storage.saveLog(DayLog(
+          date: DateTime(2026, 12, 5),
+          loggedAt: fixedNow,
+          symptoms: const {'Cramps': 'Moderate'},
+        ));
+      });
+
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChartsScreen(storage: storage),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Open Range modal calendar sheet
+      await tester.tap(find.byKey(const ValueKey('time_segment_customRange')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('circa_calendar_bottom_sheet')), findsOneWidget);
+      expect(find.text('Select date range'), findsOneWidget);
+      expect(find.text('Tap dates to select start and end dates.'), findsOneWidget);
+      // No bleeding/fertile legend or shades in Charts -> Range
+      expect(find.text('Fertile window (predicted)'), findsNothing);
+      expect(find.text('Period'), findsNothing);
+
+      // Pick Dec 3 -> Dec 12 inside the modal sheet
+      final sheet = find.byKey(const ValueKey('circa_calendar_bottom_sheet'));
+      await tester.tap(find.descendant(of: sheet, matching: find.text('3')).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: sheet, matching: find.text('12')).first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Tap dates to select start and end dates.'), findsNothing);
+      expect(find.text('Dec 3 – Dec 12 (10 days)'), findsOneWidget);
+
+      // Confirm range
+      await tester.tap(find.text('Apply range'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('circa_calendar_bottom_sheet')), findsNothing);
+      expect(find.byKey(const ValueKey('charts_active_range_chip')), findsOneWidget);
+      expect(find.text('Dec 3 – Dec 12'), findsOneWidget);
+
+      // Press and hold Cramps row label -> sparkline syncs to Dec 3 – Dec 12
+      await tester.longPress(find.byKey(const ValueKey('y_axis_label_cramps')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('tracker_sparkline_card')), findsOneWidget);
+      expect(find.text('Dec 3 – Dec 12 · 1 day logged'), findsOneWidget);
 
       await tester.binding.setSurfaceSize(null);
     });

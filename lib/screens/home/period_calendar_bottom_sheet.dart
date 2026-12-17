@@ -15,6 +15,7 @@ class PeriodCalendarBottomSheet extends StatefulWidget {
   final DateTime? initialRangeEnd;
   final String? title;
   final String? actionLabel;
+  final String? emptyPrompt;
   final bool returnRangeOnly;
 
   const PeriodCalendarBottomSheet({
@@ -25,6 +26,7 @@ class PeriodCalendarBottomSheet extends StatefulWidget {
     this.initialRangeEnd,
     this.title,
     this.actionLabel,
+    this.emptyPrompt,
     this.returnRangeOnly = false,
   });
 
@@ -36,6 +38,7 @@ class PeriodCalendarBottomSheet extends StatefulWidget {
     DateTime? initialRangeEnd,
     String? title,
     String? actionLabel,
+    String? emptyPrompt,
     bool returnRangeOnly = false,
   }) {
     return showModalBottomSheet(
@@ -51,6 +54,7 @@ class PeriodCalendarBottomSheet extends StatefulWidget {
           initialRangeEnd: initialRangeEnd,
           title: title,
           actionLabel: actionLabel,
+          emptyPrompt: emptyPrompt,
           returnRangeOnly: returnRangeOnly,
         ),
       ),
@@ -394,10 +398,12 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final sheetBg = widget.returnRangeOnly ? CircaColors.warmCream : CircaColors.bg;
     return Container(
-      decoration: const BoxDecoration(
-        color: CircaColors.bg,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      key: const ValueKey('circa_calendar_bottom_sheet'),
+      decoration: BoxDecoration(
+        color: sheetBg,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: Column(
         children: [
@@ -419,17 +425,48 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  widget.title ?? "Log Period",
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: CircaColors.ink,
+                Expanded(
+                  child: Text(
+                    widget.title ?? "Log Period",
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: CircaColors.ink,
+                    ),
                   ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.close, color: CircaColors.muted),
-                  onPressed: () => Navigator.of(context).pop(),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (widget.returnRangeOnly && _allPeriods().isNotEmpty)
+                      TextButton(
+                        key: const ValueKey('calendar_sheet_clear_button'),
+                        onPressed: () {
+                          setState(() {
+                            _staged.clear();
+                            _rangeStart = null;
+                            _rangeEnd = null;
+                            _originalRangeStart = null;
+                            _originalRangeEnd = null;
+                          });
+                        },
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          foregroundColor: CircaColors.brandSage,
+                        ),
+                        child: const Text(
+                          'Clear',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    IconButton(
+                      key: const ValueKey('calendar_sheet_close_button'),
+                      icon: const Icon(Icons.close, color: CircaColors.muted),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -483,9 +520,9 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
           // Bottom Action Bar
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-            decoration: const BoxDecoration(
-              color: CircaColors.bg,
-              border: Border(top: BorderSide(color: CircaColors.line, width: 1.5)),
+            decoration: BoxDecoration(
+              color: sheetBg,
+              border: const Border(top: BorderSide(color: CircaColors.line, width: 1.5)),
             ),
             child: SafeArea(
               top: false,
@@ -512,7 +549,10 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
           border: Border.all(color: CircaColors.line),
         ),
         child: Text(
-          "Tap dates to select your period start and end dates.",
+          widget.emptyPrompt ??
+              (widget.returnRangeOnly
+                  ? "Tap dates to select start and end dates."
+                  : "Tap dates to select your period start and end dates."),
           style: CircaColors.helpText.copyWith(fontSize: 13),
           textAlign: TextAlign.center,
         ),
@@ -539,29 +579,31 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
         ? "$startStr (1 day)"
         : "$startStr – $endStr ($days days)";
 
+    final rangeAccent =
+        widget.returnRangeOnly ? CircaColors.brandSage : CircaColors.accentDeep;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
       decoration: BoxDecoration(
         color: CircaColors.accentSoft,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: CircaColors.accentDeep, width: p.isActive ? 1.6 : 1.0),
+        border: Border.all(color: rangeAccent, width: p.isActive ? 1.6 : 1.0),
       ),
       child: Row(
         children: [
           IconButton(
             visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.close, size: 18, color: CircaColors.accentDeep),
-            tooltip: "Remove period",
+            icon: Icon(Icons.close, size: 18, color: rangeAccent),
+            tooltip: widget.returnRangeOnly ? "Clear range" : "Remove period",
             onPressed: () => _removePeriod(p),
           ),
           Expanded(
             child: Text(
               rangeText,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
-                color: CircaColors.accentDeep,
+                color: rangeAccent,
               ),
             ),
           ),
@@ -661,8 +703,12 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
 
             final colIndex = index % 7;
 
-            final isFertile = !isInRange && !isStart && !isEnd && isFertileDay(date);
-            final isPredicted = !isInRange && !isStart && !isEnd && !isRecorded && timelineShading.isPredictedPeriod(date);
+            final hideShadingForSelection = widget.returnRangeOnly ||
+                (isInRange || isStart || isEnd);
+            final isFertile = !hideShadingForSelection && isFertileDay(date);
+            final isPredicted = !hideShadingForSelection &&
+                !isRecorded &&
+                timelineShading.isPredictedPeriod(date);
             final prevFertile = isFertileDay(CycleMath.addDays(date, -1));
             final nextFertile = isFertileDay(CycleMath.addDays(date, 1));
 
@@ -721,40 +767,51 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
             );
           },
         ),
-        if (periods.isEmpty) ...[
+        if (periods.isEmpty && !widget.returnRangeOnly) ...[
         const SizedBox(height: 8),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 4,
           children: [
-            Container(
-              width: 12,
-              height: 12,
-              decoration: const BoxDecoration(
-                color: CircaColors.clay,
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: 6),
-            const Text(
-              "Period",
-              style: TextStyle(fontSize: 12, color: CircaColors.muted),
-            ),
-            if (showFertility && fertileLmp != null) ...[
-              const SizedBox(width: 16),
-              Container(
-                width: 14,
-                height: 10,
-                decoration: BoxDecoration(
-                  color: CircaColors.accent.withValues(alpha: 0.3),
-                  borderRadius: BorderRadius.circular(5),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 12,
+                  height: 12,
+                  decoration: const BoxDecoration(
+                    color: CircaColors.clay,
+                    shape: BoxShape.circle,
+                  ),
                 ),
+                const SizedBox(width: 6),
+                const Text(
+                  "Period",
+                  style: TextStyle(fontSize: 12, color: CircaColors.muted),
+                ),
+              ],
+            ),
+            if (showFertility && fertileLmp != null)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 14,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: CircaColors.accent.withValues(alpha: 0.3),
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  const Text(
+                    "Fertile window (predicted)",
+                    style: TextStyle(fontSize: 12, color: CircaColors.muted),
+                  ),
+                ],
               ),
-              const SizedBox(width: 6),
-              const Text(
-                "Fertile window (predicted)",
-                style: TextStyle(fontSize: 12, color: CircaColors.muted),
-              ),
-            ],
           ],
         ),
         ],
@@ -771,6 +828,9 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
     // If single day, no connected bar
     if (isStart && !hasEnd) return const SizedBox.shrink();
 
+    final bandColor =
+        widget.returnRangeOnly ? CircaColors.accentSoft : CircaColors.apricot;
+
     // Start day: highlight right half
     if (isStart && hasEnd) {
       return Align(
@@ -778,8 +838,8 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
         child: Container(
           width: 26,
           height: 36,
-          decoration: const BoxDecoration(
-            color: CircaColors.apricot,
+          decoration: BoxDecoration(
+            color: bandColor,
           ),
         ),
       );
@@ -792,8 +852,8 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
         child: Container(
           width: 26,
           height: 36,
-          decoration: const BoxDecoration(
-            color: CircaColors.apricot,
+          decoration: BoxDecoration(
+            color: bandColor,
           ),
         ),
       );
@@ -804,7 +864,7 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
       width: double.infinity,
       height: 36,
       decoration: BoxDecoration(
-        color: CircaColors.apricot,
+        color: bandColor,
         borderRadius: BorderRadius.horizontal(
           left: colIndex == 0 ? const Radius.circular(18) : Radius.zero,
           right: colIndex == 6 ? const Radius.circular(18) : Radius.zero,
@@ -825,13 +885,16 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
     Color textColor = CircaColors.ink;
     BoxBorder? border;
 
+    final activeColor =
+        widget.returnRangeOnly ? CircaColors.brandSage : CircaColors.clay;
+
     if (isStart || isEnd) {
-      cellBg = CircaColors.clay;
+      cellBg = activeColor;
       textColor = Colors.white;
     } else if (isInRange) {
       cellBg = Colors.transparent;
-      textColor = CircaColors.clay;
-    } else if (isRecorded) {
+      textColor = activeColor;
+    } else if (isRecorded && !widget.returnRangeOnly) {
       cellBg = CircaColors.clay.withValues(alpha: 0.15);
       textColor = CircaColors.clay;
     }
@@ -853,7 +916,9 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
           "$day",
           style: TextStyle(
             fontSize: 14,
-            fontWeight: (isStart || isEnd || isToday || isRecorded) ? FontWeight.w700 : FontWeight.w500,
+            fontWeight: (isStart || isEnd || isToday || (isRecorded && !widget.returnRangeOnly))
+                ? FontWeight.w700
+                : FontWeight.w500,
             color: textColor,
           ),
         ),

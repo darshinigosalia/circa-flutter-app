@@ -8,12 +8,13 @@ import '../../utils/app_clock.dart';
 import '../../utils/cycle_extractor.dart';
 import '../../utils/cycle_math.dart';
 import '../../utils/pregnancy_math.dart';
+import '../home/period_calendar_bottom_sheet.dart';
 import 'chart_tracker_models.dart';
+import 'tracker_sparkline_card.dart';
 import 'tracker_symbol_painter.dart';
 
 enum ChartTimeRange {
   currentCycle,
-  last30Days,
   monthly,
   customRange,
 }
@@ -49,6 +50,7 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
   bool _showActiveOnly = false;
   Set<String> _enabledTrackerIds = {};
   SelectedCellInspection? _selectedCell;
+  TrackerDefinition? _selectedSparklineTracker;
 
   final ScrollController _headerHorizontalCtrl = ScrollController();
   final ScrollController _gridHorizontalCtrl = ScrollController();
@@ -64,7 +66,7 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
     _selectedMonth = DateTime(now.year, now.month, 1);
     _timeRange = _mode == ChartMode.cycle
         ? ChartTimeRange.currentCycle
-        : ChartTimeRange.last30Days;
+        : ChartTimeRange.monthly;
 
     _initTrackerSelection();
 
@@ -94,9 +96,10 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.modeOverride != widget.modeOverride) {
       _selectedCell = null;
+      _selectedSparklineTracker = null;
       _timeRange = _mode == ChartMode.cycle
           ? ChartTimeRange.currentCycle
-          : ChartTimeRange.last30Days;
+          : ChartTimeRange.monthly;
       _initTrackerSelection();
     }
   }
@@ -226,35 +229,23 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
 
   Future<void> _pickDateRange() async {
     final now = _normalizeDate(AppClock.now());
-    final initial = _customRange ??
-        DateTimeRange(
-          start: now.subtract(const Duration(days: 20)),
-          end: now,
-        );
-    final picked = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(2020),
-      lastDate: now,
-      initialDateRange: initial,
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: CircaColors.brandSage,
-              onPrimary: Colors.white,
-              surface: CircaColors.warmCream,
-              onSurface: CircaColors.ink,
-            ),
-          ),
-          child: child!,
-        );
-      },
+    final picked = await PeriodCalendarBottomSheet.show(
+      context,
+      storage: widget.storage,
+      initialFocusedDate: _customRange?.end ?? now,
+      initialRangeStart: _customRange?.start,
+      initialRangeEnd: _customRange?.end,
+      title: 'Select date range',
+      actionLabel: 'Apply range',
+      emptyPrompt: 'Tap dates to select start and end dates.',
+      returnRangeOnly: true,
     );
-    if (picked != null && mounted) {
+    if (picked is DateTimeRange && mounted) {
       setState(() {
         _customRange = picked;
         _timeRange = ChartTimeRange.customRange;
         _selectedCell = null;
+        _selectedSparklineTracker = null;
       });
     }
   }
@@ -301,35 +292,47 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
           color: CircaColors.warmCream,
           child: Stack(
             children: [
-              Column(
-                children: [
-                  _buildTopControlBar(
-                    modeTrackers,
-                    visibleTrackers,
-                    isPortrait: isPortrait,
-                  ),
-                  _buildSymbolLegendBar(
-                    visibleTrackers,
-                    isPortrait: isPortrait,
-                  ),
-                  if (_showFilterDrawer)
-                    _buildFilterPanel(
+              GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: () {
+                  if (_selectedCell != null ||
+                      _selectedSparklineTracker != null) {
+                    setState(() {
+                      _selectedCell = null;
+                      _selectedSparklineTracker = null;
+                    });
+                  }
+                },
+                child: Column(
+                  children: [
+                    _buildTopControlBar(
                       modeTrackers,
-                      days,
+                      visibleTrackers,
                       isPortrait: isPortrait,
                     ),
-                  Expanded(
-                    child: visibleTrackers.isEmpty
-                        ? _buildEmptyFilterState()
-                        : _buildMatrixChart(
-                            days,
-                            visibleTrackers,
-                            isPortrait: isPortrait,
-                            yAxisWidth: yAxisWidth,
-                            dayColWidth: dayColWidth,
-                          ),
-                  ),
-                ],
+                    _buildSymbolLegendBar(
+                      visibleTrackers,
+                      isPortrait: isPortrait,
+                    ),
+                    if (_showFilterDrawer)
+                      _buildFilterPanel(
+                        modeTrackers,
+                        days,
+                        isPortrait: isPortrait,
+                      ),
+                    Expanded(
+                      child: visibleTrackers.isEmpty
+                          ? _buildEmptyFilterState()
+                          : _buildMatrixChart(
+                              days,
+                              visibleTrackers,
+                              isPortrait: isPortrait,
+                              yAxisWidth: yAxisWidth,
+                              dayColWidth: dayColWidth,
+                            ),
+                    ),
+                  ],
+                ),
               ),
               if (_selectedCell != null)
                 _buildInspectionCallout(
@@ -337,6 +340,24 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
                   maxWidth: isPortrait
                       ? math.max(220.0, constraints.maxWidth - 32)
                       : 320.0,
+                ),
+              if (_selectedSparklineTracker != null)
+                Positioned(
+                  left: isPortrait ? 16 : null,
+                  right: 16,
+                  bottom: 12,
+                  child: TrackerSparklineCard(
+                    series: _buildSparklineSeries(
+                      _selectedSparklineTracker!,
+                      days,
+                      allLogs,
+                    ),
+                    maxWidth: isPortrait
+                        ? math.max(240.0, constraints.maxWidth - 32)
+                        : 380.0,
+                    onClose: () =>
+                        setState(() => _selectedSparklineTracker = null),
+                  ),
                 ),
             ],
           ),
@@ -350,65 +371,68 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
     List<TrackerDefinition> visibleTrackers, {
     required bool isPortrait,
   }) {
-    final segments = <ButtonSegment<ChartTimeRange>>[
-      if (_mode == ChartMode.cycle)
-        const ButtonSegment(
-          value: ChartTimeRange.currentCycle,
-          label: Text('Cycle'),
-        ),
-      const ButtonSegment(
-        value: ChartTimeRange.last30Days,
-        label: Text('30 Days'),
-      ),
-      const ButtonSegment(
-        value: ChartTimeRange.monthly,
-        label: Text('Month'),
-      ),
-      const ButtonSegment(
-        value: ChartTimeRange.customRange,
-        label: Text('Range'),
-      ),
+    final options = <(ChartTimeRange, String)>[
+      if (_mode == ChartMode.cycle) (ChartTimeRange.currentCycle, 'Cycle'),
+      (ChartTimeRange.monthly, 'Month'),
+      (ChartTimeRange.customRange, 'Range'),
     ];
 
-    final segmentedButton = SegmentedButton<ChartTimeRange>(
-      segments: segments,
-      selected: {_timeRange},
-      showSelectedIcon: false,
-      onSelectionChanged: (set) {
-        final next = set.first;
-        if (next == ChartTimeRange.customRange) {
-          _pickDateRange();
-        } else {
-          setState(() {
-            _timeRange = next;
-            _selectedCell = null;
-          });
-        }
-      },
-      style: ButtonStyle(
-        visualDensity: VisualDensity.compact,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        textStyle: WidgetStateProperty.all(
-          TextStyle(
-            fontSize: isPortrait ? 11.5 : 12,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        backgroundColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) {
-            return CircaColors.brandSage;
-          }
-          return CircaColors.paper;
-        }),
-        foregroundColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) {
-            return Colors.white;
-          }
-          return CircaColors.ink;
-        }),
-        side: WidgetStateProperty.all(
-          const BorderSide(color: CircaColors.line),
-        ),
+    final segmentedControl = Container(
+      key: const ValueKey('charts_time_segmented_control'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: CircaColors.paper,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: CircaColors.line),
+      ),
+      child: Row(
+        children: options.map((opt) {
+          final range = opt.$1;
+          final label = opt.$2;
+          final isSelected = _timeRange == range;
+          return Expanded(
+            child: GestureDetector(
+              key: ValueKey('time_segment_${range.name}'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                if (range == ChartTimeRange.customRange) {
+                  _pickDateRange();
+                } else {
+                  setState(() {
+                    _timeRange = range;
+                    _selectedCell = null;
+                    _selectedSparklineTracker = null;
+                  });
+                }
+              },
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                padding: EdgeInsets.symmetric(
+                  vertical: isPortrait ? 7 : 6,
+                  horizontal: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? CircaColors.brandSage
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(19),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: isPortrait ? 12 : 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: isSelected ? Colors.white : CircaColors.ink,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }).toList(),
       ),
     );
 
@@ -445,23 +469,66 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
         color: CircaColors.warmCream,
         border: Border(bottom: BorderSide(color: CircaColors.line, width: 1)),
       ),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          segmentedControl,
+          const SizedBox(height: 8),
           Wrap(
             spacing: 8,
             runSpacing: 6,
+            alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              segmentedButton,
               if (_timeRange == ChartTimeRange.monthly) _buildMonthStepper(),
+              if (_timeRange == ChartTimeRange.customRange &&
+                  _customRange != null)
+                _buildRangeSummaryChip(),
+              filterChip,
             ],
           ),
-          filterChip,
         ],
+      ),
+    );
+  }
+
+  Widget _buildRangeSummaryChip() {
+    final range = _customRange!;
+    final fmt = DateFormat('MMM d');
+    final label = range.start.isAtSameMomentAs(range.end)
+        ? fmt.format(range.start)
+        : '${fmt.format(range.start)} – ${fmt.format(range.end)}';
+    return InkWell(
+      key: const ValueKey('charts_active_range_chip'),
+      onTap: _pickDateRange,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: CircaColors.paper,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: CircaColors.line),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.date_range_outlined,
+              size: 14,
+              color: CircaColors.brandSage,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: CircaColors.ink,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -484,6 +551,7 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
               _selectedMonth =
                   DateTime(_selectedMonth.year, _selectedMonth.month - 1, 1);
               _selectedCell = null;
+              _selectedSparklineTracker = null;
             }),
             borderRadius: BorderRadius.circular(16),
             child: const Padding(
@@ -505,6 +573,7 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
                       _selectedMonth = DateTime(
                           _selectedMonth.year, _selectedMonth.month + 1, 1);
                       _selectedCell = null;
+                      _selectedSparklineTracker = null;
                     })
                 : null,
             borderRadius: BorderRadius.circular(16),
@@ -722,8 +791,10 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
 
   Widget _buildEmptyFilterState() {
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
         children: [
           const Icon(Icons.filter_list_off,
               color: CircaColors.muted, size: 28),
@@ -751,6 +822,7 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
             ),
           ),
         ],
+        ),
       ),
     );
   }
@@ -767,8 +839,11 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
 
     return GestureDetector(
       onTap: () {
-        if (_selectedCell != null) {
-          setState(() => _selectedCell = null);
+        if (_selectedCell != null || _selectedSparklineTracker != null) {
+          setState(() {
+            _selectedCell = null;
+            _selectedSparklineTracker = null;
+          });
         }
       },
       child: Column(
@@ -920,47 +995,107 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
     );
   }
 
+  TrackerSparklineSeries _buildSparklineSeries(
+    TrackerDefinition tracker,
+    List<ChartDayEntry> days,
+    List<DayLog> allLogs,
+  ) {
+    if (_timeRange == ChartTimeRange.currentCycle && _mode == ChartMode.cycle) {
+      return TrackerSparklineSeries.fromCycleDays(
+        tracker: tracker,
+        days: days,
+        allLogs: allLogs,
+      );
+    }
+    if (_timeRange == ChartTimeRange.customRange && _customRange != null) {
+      return TrackerSparklineSeries.fromCustomRange(
+        tracker: tracker,
+        range: _customRange!,
+        allLogs: allLogs,
+      );
+    }
+    return TrackerSparklineSeries.fromLogs(
+      tracker: tracker,
+      month: _activeSparklineMonth(days),
+      allLogs: allLogs,
+    );
+  }
+
+  DateTime _activeSparklineMonth(List<ChartDayEntry> days) {
+    if (_timeRange == ChartTimeRange.monthly) {
+      return _selectedMonth;
+    }
+    if (days.isNotEmpty) {
+      final ref = days.last.date;
+      return DateTime(ref.year, ref.month, 1);
+    }
+    final now = AppClock.now();
+    return DateTime(now.year, now.month, 1);
+  }
+
   Widget _buildYAxisCell(
     TrackerDefinition tracker,
     int rowIndex, {
     required bool isPortrait,
     required double yAxisWidth,
   }) {
-    final bg =
-        rowIndex.isEven ? CircaColors.warmCream : const Color(0xFFF3F0E8);
-    return Container(
-      width: yAxisWidth,
-      height: _rowHeight,
-      padding: EdgeInsets.symmetric(horizontal: isPortrait ? 8 : 12),
-      decoration: BoxDecoration(
-        color: bg,
-        border: const Border(
-          right: BorderSide(color: CircaColors.line, width: 1.5),
-          bottom: BorderSide(color: CircaColors.line, width: 0.7),
-        ),
-      ),
-      child: Row(
-        children: [
-          TrackerSymbolWidget(
-            shape: tracker.shape,
-            color: tracker.color,
-            size: isPortrait ? 14 : 16,
-          ),
-          SizedBox(width: isPortrait ? 6 : 8),
-          Expanded(
-            child: Text(
-              tracker.label,
-              maxLines: isPortrait ? 2 : 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: isPortrait ? 11 : 12,
-                height: 1.15,
-                fontWeight: FontWeight.w600,
-                color: CircaColors.ink,
-              ),
+    final isSelected = _selectedSparklineTracker?.id == tracker.id;
+    final bg = isSelected
+        ? CircaColors.accentSoft
+        : (rowIndex.isEven ? CircaColors.warmCream : const Color(0xFFF3F0E8));
+    return Material(
+      color: bg,
+      child: InkWell(
+        key: ValueKey('y_axis_label_${tracker.id}'),
+        onTap: () {
+          setState(() {
+            _selectedCell = null;
+            _selectedSparklineTracker = isSelected ? null : tracker;
+          });
+        },
+        onLongPress: () {
+          setState(() {
+            _selectedCell = null;
+            _selectedSparklineTracker = tracker;
+          });
+        },
+        child: Container(
+          width: yAxisWidth,
+          height: _rowHeight,
+          padding: EdgeInsets.symmetric(horizontal: isPortrait ? 8 : 12),
+          decoration: BoxDecoration(
+            border: Border(
+              left: isSelected
+                  ? const BorderSide(color: CircaColors.brandSage, width: 3)
+                  : BorderSide.none,
+              right: const BorderSide(color: CircaColors.line, width: 1.5),
+              bottom: const BorderSide(color: CircaColors.line, width: 0.7),
             ),
           ),
-        ],
+          child: Row(
+            children: [
+              TrackerSymbolWidget(
+                shape: tracker.shape,
+                color: tracker.color,
+                size: isPortrait ? 14 : 16,
+              ),
+              SizedBox(width: isPortrait ? 6 : 8),
+              Expanded(
+                child: Text(
+                  tracker.label,
+                  maxLines: isPortrait ? 2 : 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: isPortrait ? 11 : 12,
+                    height: 1.15,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                    color: isSelected ? CircaColors.brandSage : CircaColors.ink,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1005,6 +1140,7 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
                 : InkWell(
                     onTap: () {
                       setState(() {
+                        _selectedSparklineTracker = null;
                         if (isSelected) {
                           _selectedCell = null;
                         } else {
