@@ -10,6 +10,7 @@ import '../track/symptoms_sub_screen.dart';
 import '../charts/charts_screen.dart';
 import '../common/circa_drawer.dart';
 import '../track/med_track_screen.dart';
+import '../settings/settings_screen.dart';
 import '../../utils/cycle_math.dart';
 import 'package:circa_app/utils/app_clock.dart';
 
@@ -41,6 +42,7 @@ class HomeTrackingScreen extends StatefulWidget {
 }
 
 class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
+  bool _dismissedOnboardingBack = false;
 
   String _normalizeTime(String raw) {
     try {
@@ -200,7 +202,9 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
         upcomingItems.sort((a, b) => a.date.compareTo(b.date));
         final nextFiveUpcoming = upcomingItems.take(5).toList();
 
-        return Scaffold(
+        return PopScope(
+          canPop: !_dismissedOnboardingBack,
+          child: Scaffold(
           backgroundColor: CircaColors.bg,
           drawer: CircaDrawer(storage: widget.storage, activeRoute: 'Home'),
           appBar: _buildAppBar(logoAngle),
@@ -212,6 +216,39 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (Navigator.of(context).canPop() && !_dismissedOnboardingBack) ...[
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            InkWell(
+                              onTap: () => Navigator.of(context).pop(),
+                              borderRadius: BorderRadius.circular(8),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.arrow_back, size: 16, color: CircaColors.muted),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      "Back",
+                                      style: CircaColors.helpText.copyWith(fontSize: 14, color: CircaColors.muted),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.close, size: 16, color: CircaColors.muted),
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                              tooltip: "Dismiss",
+                              onPressed: () => setState(() => _dismissedOnboardingBack = true),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       // Header
                       Text(DateFormat("EEEE, MMMM d").format(now).toUpperCase(), style: CircaColors.eyebrow.copyWith(color: CircaColors.accentDeep)),
                       const SizedBox(height: 8),
@@ -251,6 +288,25 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
                             ],
                           ),
                         ),
+                        if (profile.anchor!['isDefaultInterval'] == true) ...[
+                          const SizedBox(height: 8),
+                          GestureDetector(
+                            onTap: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => SettingsScreen(storage: widget.storage),
+                                ),
+                              );
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              child: Text(
+                                "Using the default interval — you can change this anytime in Settings.",
+                                style: CircaColors.helpText.copyWith(fontSize: 13, color: CircaColors.muted),
+                              ),
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 32),
                       ],
 
@@ -347,6 +403,7 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
               ),
             ],
           ),
+        ),
         );
       }
     );
@@ -440,13 +497,14 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
         );
 
         if (updatedDraft != null && mounted) {
+          setState(() => _dismissedOnboardingBack = true);
           final data = OnboardingData(
             cycleType: profile.cycleType,
             isPregnant: profile.isPregnant,
             lastPeriod: profile.lastPeriod,
             showFertility: profile.showFertility,
           );
-          Navigator.of(context).pushReplacement(
+          Navigator.of(context).push(
             MaterialPageRoute(
               builder: (_) => TrackHubScreen(
                 date: date,

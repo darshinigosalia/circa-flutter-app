@@ -10,8 +10,13 @@ import 'add_appointment_modal.dart';
 
 class MedTrackScreen extends StatefulWidget {
   final StorageService storage;
+  final bool fromOnboarding;
 
-  const MedTrackScreen({super.key, required this.storage});
+  const MedTrackScreen({
+    super.key,
+    required this.storage,
+    this.fromOnboarding = false,
+  });
 
   @override
   State<MedTrackScreen> createState() => _MedTrackScreenState();
@@ -150,10 +155,17 @@ class _MedTrackScreenState extends State<MedTrackScreen> {
               child: CircaButton(
                 label: "Done",
                 onPressed: () {
-                  Navigator.of(context).pushAndRemoveUntil(
-                    MaterialPageRoute(builder: (_) => resolveHome(storageService.profile)),
-                    (route) => false,
-                  );
+                  final home = resolveHome(widget.storage.profile, widget.storage);
+                  if (widget.fromOnboarding) {
+                    Navigator.of(context).pushReplacement(
+                      MaterialPageRoute(builder: (_) => home),
+                    );
+                  } else {
+                    Navigator.of(context).pushAndRemoveUntil(
+                      MaterialPageRoute(builder: (_) => home),
+                      (route) => false,
+                    );
+                  }
                 },
               ),
             ),

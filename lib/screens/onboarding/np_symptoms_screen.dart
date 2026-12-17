@@ -62,7 +62,7 @@ class _NpSymptomsScreenState extends State<NpSymptomsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const SizedBox(height: 16),
-                    Text("CYCLE WITHOUT PERIODS", style: CircaColors.eyebrow),
+                    Text("YOUR RHYTHM", style: CircaColors.eyebrow),
                     const SizedBox(height: 12),
                     Text("What would you like to keep an eye on?", style: CircaColors.title),
                     const SizedBox(height: 12),

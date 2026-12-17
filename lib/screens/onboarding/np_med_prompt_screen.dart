@@ -34,11 +34,10 @@ class _NpMedPromptScreenState extends State<NpMedPromptScreen> {
     await activeStorage.saveProfile(profile);
 
     if (!mounted) return;
-    Navigator.of(context).pushAndRemoveUntil(
+    Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => nextScreen ?? resolveHome(profile, activeStorage),
       ),
-      (route) => false,
     );
   }
 
@@ -60,7 +59,7 @@ class _NpMedPromptScreenState extends State<NpMedPromptScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: 16),
-              Text("CYCLE WITHOUT PERIODS", style: CircaColors.eyebrow),
+              Text("YOUR RHYTHM", style: CircaColors.eyebrow),
               const SizedBox(height: 12),
               Text("Would you like to track medications?", style: CircaColors.title),
               const SizedBox(height: 12),
@@ -77,7 +76,10 @@ class _NpMedPromptScreenState extends State<NpMedPromptScreen> {
                 onTap: () {
                   _finishAndNavigate(
                     true, 
-                    nextScreen: MedTrackScreen(storage: widget.storage ?? storageService),
+                    nextScreen: MedTrackScreen(
+                      storage: widget.storage ?? storageService,
+                      fromOnboarding: true,
+                    ),
                   );
                 },
               ),
@@ -85,7 +87,7 @@ class _NpMedPromptScreenState extends State<NpMedPromptScreen> {
               CircaChoiceCard(
                 icon: Icons.bar_chart_outlined,
                 title: "Not right now",
-                subtitle: "Take me to my charts",
+                subtitle: "",
                 onTap: () {
                   _finishAndNavigate(false);
                 },

@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'stealth_mode_screen.dart';
 import '../../theme/colors.dart';
 import '../../models/user_profile.dart';
+import '../../models/cycle_type.dart';
 import '../../models/pregnancy_outcome.dart';
 import '../../services/storage_service.dart';
 import '../../utils/route_resolver.dart';
@@ -155,6 +156,124 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _showAnchorIntervalDialog(UserProfile profile) async {
+    final anchor = profile.anchor;
+    if (anchor == null) return;
+    final currentInterval = (anchor['interval'] as int?) ?? 7;
+    int selectedInterval = currentInterval.clamp(1, 90);
+    final controller = TextEditingController(text: selectedInterval.toString());
+    String? errorText;
+
+    final result = await showDialog<int>(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              backgroundColor: CircaColors.bg,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              title: const Text(
+                "Anchor interval",
+                style: TextStyle(fontWeight: FontWeight.w600, color: CircaColors.ink),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    "Set how often \"${anchor['type'] ?? 'Anchor'}\" repeats (1–90 days).",
+                    style: CircaColors.helpText.copyWith(fontSize: 14),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.remove_circle_outline, color: CircaColors.accentDeep),
+                        onPressed: () {
+                          if (selectedInterval > 1) {
+                            setDialogState(() {
+                              selectedInterval--;
+                              controller.text = selectedInterval.toString();
+                              errorText = null;
+                            });
+                          }
+                        },
+                      ),
+                      Expanded(
+                        child: TextField(
+                          controller: controller,
+                          keyboardType: TextInputType.number,
+                          textAlign: TextAlign.center,
+                          onChanged: (v) {
+                            final parsed = int.tryParse(v.trim());
+                            if (parsed != null && parsed >= 1 && parsed <= 90) {
+                              selectedInterval = parsed;
+                              setDialogState(() => errorText = null);
+                            }
+                          },
+                          decoration: InputDecoration(
+                            suffixText: "days",
+                            errorText: errorText,
+                            filled: true,
+                            fillColor: CircaColors.paper,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: const BorderSide(color: CircaColors.line, width: 1.5),
+                            ),
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.add_circle_outline, color: CircaColors.accentDeep),
+                        onPressed: () {
+                          if (selectedInterval < 90) {
+                            setDialogState(() {
+                              selectedInterval++;
+                              controller.text = selectedInterval.toString();
+                              errorText = null;
+                            });
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text("Cancel", style: TextStyle(color: CircaColors.muted)),
+                ),
+                TextButton(
+                  onPressed: () {
+                    final parsed = int.tryParse(controller.text.trim());
+                    if (parsed == null || parsed < 1 || parsed > 90) {
+                      setDialogState(() => errorText = "Enter 1–90");
+                      return;
+                    }
+                    Navigator.pop(context, parsed);
+                  },
+                  child: const Text(
+                    "Save",
+                    style: TextStyle(color: CircaColors.accentDeep, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (result != null) {
+      final updatedAnchor = Map<String, dynamic>.from(anchor);
+      updatedAnchor['interval'] = result;
+      updatedAnchor['isDefaultInterval'] = false;
+      await widget.storage.saveProfile(profile.copyWith(anchor: updatedAnchor));
+      if (mounted) setState(() {});
+    }
+  }
+
   Future<void> _showDeleteDialog() async {
     final result = await showDialog<bool>(
       context: context,
@@ -254,6 +373,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
               }
             }),
             _buildPregnancySection(profile, isAlreadyPregnant),
+            if (profile != null &&
+                profile.cycleType == CycleType.noPeriods &&
+                profile.anchor != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Material(
+                  color: CircaColors.paper,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: const BorderSide(color: CircaColors.line, width: 1.5),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    title: const Text(
+                      "Anchor interval",
+                      style: TextStyle(fontWeight: FontWeight.w500, fontSize: 16, color: CircaColors.ink),
+                    ),
+                    subtitle: Text(
+                      "${profile.anchor!['type'] ?? 'Anchor'} — every ${profile.anchor!['interval']} ${(profile.anchor!['interval'] == 1) ? 'day' : 'days'}",
+                      style: CircaColors.helpText.copyWith(fontSize: 13),
+                    ),
+                    trailing: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          "Edit",
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: CircaColors.accentDeep,
+                          ),
+                        ),
+                        SizedBox(width: 4),
+                        Icon(Icons.chevron_right, color: CircaColors.muted),
+                      ],
+                    ),
+                    onTap: () => _showAnchorIntervalDialog(profile),
+                  ),
+                ),
+              ),
             _buildToggleRow("Peri/Postmenopause", _periPostmenopause, (v) {
               setState(() => _periPostmenopause = v);
               _saveSetting('periPostmenopause', v);

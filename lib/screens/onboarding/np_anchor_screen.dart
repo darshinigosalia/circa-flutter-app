@@ -20,6 +20,7 @@ class NpAnchorScreen extends StatefulWidget {
 class _NpAnchorScreenState extends State<NpAnchorScreen> {
   String? _selectedAnchor;
   DateTime? _selectedDate;
+  int? _customInterval;
 
   final Map<String, int> _intervals = {
     "Shot day": 7,
@@ -47,11 +48,89 @@ class _NpAnchorScreenState extends State<NpAnchorScreen> {
       if (_selectedAnchor == anchor) {
         _selectedAnchor = null;
         _selectedDate = null;
+        _customInterval = null;
       } else {
         _selectedAnchor = anchor;
         _selectedDate = null; // Reset date on new anchor
+        _customInterval = null;
       }
     });
+  }
+
+  Future<void> _pickCustomInterval(String anchor) async {
+    final defaultInterval = _intervals[anchor]!;
+    final controller = TextEditingController(
+      text: (_customInterval ?? defaultInterval).toString(),
+    );
+    String? errorText;
+
+    final result = await showDialog<int>(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              backgroundColor: CircaColors.bg,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              title: const Text(
+                "Anchor interval",
+                style: TextStyle(fontWeight: FontWeight.w600, color: CircaColors.ink),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    "Choose how often this repeats (1–90 days). Default for $anchor is $defaultInterval days.",
+                    style: CircaColors.helpText.copyWith(fontSize: 14),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: controller,
+                    keyboardType: TextInputType.number,
+                    autofocus: true,
+                    decoration: InputDecoration(
+                      labelText: "Days",
+                      errorText: errorText,
+                      filled: true,
+                      fillColor: CircaColors.paper,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: CircaColors.line, width: 1.5),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text("Cancel", style: TextStyle(color: CircaColors.muted)),
+                ),
+                TextButton(
+                  onPressed: () {
+                    final parsed = int.tryParse(controller.text.trim());
+                    if (parsed == null || parsed < 1 || parsed > 90) {
+                      setDialogState(() => errorText = "Enter a number from 1 to 90");
+                      return;
+                    }
+                    Navigator.pop(context, parsed);
+                  },
+                  child: const Text(
+                    "Save",
+                    style: TextStyle(color: CircaColors.accentDeep, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (result != null && mounted) {
+      setState(() => _customInterval = result);
+    }
   }
 
   Future<void> _pickDate() async {
@@ -84,10 +163,12 @@ class _NpAnchorScreenState extends State<NpAnchorScreen> {
   void _onContinue() {
     Map<String, dynamic>? anchorData;
     if (_selectedAnchor != null && _selectedDate != null) {
+      final defaultInterval = _intervals[_selectedAnchor!]!;
       anchorData = {
         'type': _selectedAnchor,
         'date': _selectedDate!.toIso8601String(),
-        'interval': _intervals[_selectedAnchor!],
+        'interval': _customInterval ?? defaultInterval,
+        'isDefaultInterval': _customInterval == null,
       };
     }
 
@@ -118,12 +199,12 @@ class _NpAnchorScreenState extends State<NpAnchorScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const SizedBox(height: 16),
-                    Text("CYCLE WITHOUT PERIODS", style: CircaColors.eyebrow),
+                    Text("YOUR RHYTHM", style: CircaColors.eyebrow),
                     const SizedBox(height: 12),
                     Text("Want to anchor your cycle to a day?", style: CircaColors.title),
                     const SizedBox(height: 12),
                     Text(
-                      "Without a period, an anchor gives your charts meaning. Pick what fits, or skip.",
+                      "An anchor gives your charts a steady starting point to spot patterns over time. Pick what fits, or skip.",
                       style: CircaColors.helpText,
                     ),
                     const SizedBox(height: 32),
@@ -254,6 +335,94 @@ class _NpAnchorScreenState extends State<NpAnchorScreen> {
                                 const Icon(Icons.calendar_today_outlined, color: CircaColors.ink, size: 20),
                               ],
                             ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              "INTERVAL",
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: CircaColors.muted,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                            if (_customInterval != null)
+                              GestureDetector(
+                                onTap: () => setState(() => _customInterval = null),
+                                child: const Text(
+                                  "Reset to default",
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: CircaColors.accentDeep,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                          decoration: BoxDecoration(
+                            color: CircaColors.paper,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: CircaColors.line, width: 1.5),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: GestureDetector(
+                                  onTap: () => _pickCustomInterval(anchor),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        "Every ${_customInterval ?? _intervals[anchor]!} ${(_customInterval ?? _intervals[anchor]!) == 1 ? 'day' : 'days'}",
+                                        style: const TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w500,
+                                          color: CircaColors.ink,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        _customInterval == null
+                                            ? "Default: every ${_intervals[anchor]!} days"
+                                            : "Custom (default: ${_intervals[anchor]!} days)",
+                                        style: CircaColors.helpText.copyWith(fontSize: 12),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    icon: const Icon(Icons.remove_circle_outline, color: CircaColors.accentDeep),
+                                    onPressed: () {
+                                      final current = _customInterval ?? _intervals[anchor]!;
+                                      if (current > 1) {
+                                        setState(() => _customInterval = current - 1);
+                                      }
+                                    },
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(Icons.add_circle_outline, color: CircaColors.accentDeep),
+                                    onPressed: () {
+                                      final current = _customInterval ?? _intervals[anchor]!;
+                                      if (current < 90) {
+                                        setState(() => _customInterval = current + 1);
+                                      }
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         ),
                       ],
