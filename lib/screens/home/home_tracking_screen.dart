@@ -43,6 +43,20 @@ class HomeTrackingScreen extends StatefulWidget {
 
 class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
   bool _dismissedOnboardingBack = false;
+  late DateTime _focusedDate;
+
+  @override
+  void initState() {
+    super.initState();
+    final now = AppClock.now();
+    _focusedDate = DateTime(now.year, now.month, now.day);
+  }
+
+  void _shiftFocusedDay(int delta) {
+    setState(() {
+      _focusedDate = CycleMath.addDays(_focusedDate, delta);
+    });
+  }
 
   String _normalizeTime(String raw) {
     try {
@@ -72,6 +86,8 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
 
         final now = AppClock.now();
         final today = DateTime(now.year, now.month, now.day);
+        final focusedDate = _focusedDate;
+        final isToday = focusedDate.isAtSameMomentAs(today);
         
         int? dayOf;
         int? nextInDays;
@@ -88,7 +104,7 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
             final anchorDate = DateTime.parse(anchorDateStr);
             final interval = profile.anchor!['interval'] as int;
 
-            final status = CycleMath.getAnchorStatus(anchorDate, interval, today);
+            final status = CycleMath.getAnchorStatus(anchorDate, interval, focusedDate);
             dayOf = status.dayInInterval;
             nextInDays = status.daysUntilNext;
 
@@ -118,10 +134,10 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
           final displayTimeStr = appt.isRecurring
               ? '$baseTimeStr · ${appt.repeatLabel}'
               : baseTimeStr;
-          final occurrences = appt.upcomingOccurrences(fromDate: today, limit: 5);
+          final occurrences = appt.upcomingOccurrences(fromDate: focusedDate, limit: 5);
 
           for (final occ in occurrences) {
-            if (occ.isAtSameMomentAs(today)) {
+            if (occ.isAtSameMomentAs(focusedDate)) {
               todayItems.add(ScheduleItem(
                 id: appt.id,
                 isMedication: false,
@@ -130,7 +146,7 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
                 hasReminder: appt.isReminderEnabled,
                 date: occ,
               ));
-            } else if (occ.isAfter(today)) {
+            } else if (occ.isAfter(focusedDate)) {
               upcomingItems.add(ScheduleItem(
                 id: appt.id,
                 isMedication: false,
@@ -166,29 +182,29 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
 
           if (med.frequency == 'everyday') {
             isDueToday = true;
-            nextOccurrence = today.add(const Duration(days: 1));
+            nextOccurrence = focusedDate.add(const Duration(days: 1));
           } else if (med.frequency == 'specific_days' || med.frequency == 'every_week') {
             if (med.specificDays.isEmpty) {
               // Sibling of everyday
               isDueToday = true;
-              nextOccurrence = today.add(const Duration(days: 1));
+              nextOccurrence = focusedDate.add(const Duration(days: 1));
             } else {
-              isDueToday = med.specificDays.contains(today.weekday);
+              isDueToday = med.specificDays.contains(focusedDate.weekday);
               
               int minDays = 7;
               for (int d in med.specificDays) {
-                int diff = d - today.weekday;
+                int diff = d - focusedDate.weekday;
                 if (diff <= 0) diff += 7;
                 if (diff < minDays) minDays = diff;
               }
-              nextOccurrence = today.add(Duration(days: minDays));
+              nextOccurrence = focusedDate.add(Duration(days: minDays));
             }
           }
 
           if (isDueToday) {
             todayItems.add(ScheduleItem(
               id: med.id, isMedication: true, name: med.name, 
-              timeText: timesStr, hasReminder: med.isReminderEnabled, date: today
+              timeText: timesStr, hasReminder: med.isReminderEnabled, date: focusedDate
             ));
           }
           if (nextOccurrence != null) {
@@ -249,10 +265,43 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
                         ),
                         const SizedBox(height: 12),
                       ],
-                      // Header
-                      Text(DateFormat("EEEE, MMMM d").format(now).toUpperCase(), style: CircaColors.eyebrow.copyWith(color: CircaColors.accentDeep)),
+                      // Header with centered date and prev/next day arrows
+                      Row(
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.chevron_left, color: CircaColors.accentDeep),
+                            tooltip: 'Previous day',
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                            onPressed: () => _shiftFocusedDay(-1),
+                          ),
+                          Expanded(
+                            child: Text(
+                              DateFormat("EEEE, MMMM d").format(focusedDate).toUpperCase(),
+                              textAlign: TextAlign.center,
+                              style: CircaColors.eyebrow.copyWith(color: CircaColors.accentDeep),
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.chevron_right, color: CircaColors.accentDeep),
+                            tooltip: 'Next day',
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                            onPressed: () => _shiftFocusedDay(1),
+                          ),
+                        ],
+                      ),
                       const SizedBox(height: 8),
-                      const Text("How are you feeling today?", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 26, color: CircaColors.ink)),
+                      Text(
+                        isToday
+                            ? "How are you feeling today?"
+                            : (focusedDate.isBefore(today)
+                                ? "How were you feeling?"
+                                : "How are you feeling?"),
+                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 26, color: CircaColors.ink),
+                      ),
                       const SizedBox(height: 32),
 
                       if (profile.anchor != null && dayOf != null) ...[
@@ -316,17 +365,26 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
                         spacing: 8,
                         runSpacing: 12,
                         children: [
-                          ...displaySymptoms.map((s) => _buildQuickLogChip(s, today, profile)),
-                          _buildQuickLogChip("+ More", today, profile),
+                          ...displaySymptoms.map((s) => _buildQuickLogChip(s, focusedDate, profile)),
+                          _buildQuickLogChip("+ More", focusedDate, profile),
                         ],
                       ),
                       const SizedBox(height: 32),
 
+                      ..._buildLoggedTodaySection(focusedDate, today, profile),
+
                       // TODAY SECTION
-                      Text("TODAY", style: CircaColors.eyebrow),
+                      Text(
+                        isToday
+                            ? "TODAY"
+                            : DateFormat("EEE, MMM d").format(focusedDate).toUpperCase(),
+                        style: CircaColors.eyebrow,
+                      ),
                       const SizedBox(height: 12),
                       if (todayItems.isEmpty)
-                        _buildEmptyState("Nothing scheduled today.")
+                        _buildEmptyState(
+                          isToday ? "Nothing scheduled today." : "Nothing scheduled for this day.",
+                        )
                       else
                         ...todayItems.map((item) => _buildScheduleRow(item)),
 
@@ -370,7 +428,7 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
                             Navigator.of(context).push(
                               MaterialPageRoute(
                                 builder: (_) => TrackHubScreen(
-                                  date: today,
+                                  date: focusedDate,
                                   storage: widget.storage,
                                   data: OnboardingData(
                                     cycleType: profile.cycleType,
@@ -480,10 +538,196 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
     );
   }
 
+  List<String> _getLoggedSymptomChips(DayLog? log) {
+    if (log == null) return [];
+    final chips = <String>[];
+
+    if (log.bleedingFlowLevel != null) {
+      chips.add(log.bleedingFlowColour != null
+          ? "Bleeding: ${log.bleedingFlowLevel} (${log.bleedingFlowColour})"
+          : "Bleeding: ${log.bleedingFlowLevel}");
+    }
+
+    if (log.dischargeAmount != null) {
+      chips.add(log.dischargeColour != null
+          ? "Discharge: ${log.dischargeAmount} (${log.dischargeColour})"
+          : "Discharge: ${log.dischargeAmount}");
+    }
+
+    for (final entry in log.symptoms.entries) {
+      final name = entry.key;
+      final val = entry.value;
+      if (name == 'Mood changes') {
+        if (val == 'Low') {
+          chips.add('Low mood');
+        } else if (val == 'Positive') {
+          chips.add('Positive mood');
+        } else if (val.isNotEmpty) {
+          chips.add('$val mood');
+        } else {
+          chips.add('Mood changes');
+        }
+      } else if (name == 'Headaches' &&
+          (val.isEmpty ||
+              val.toLowerCase() == 'mild' ||
+              val.toLowerCase() == 'moderate' ||
+              val.toLowerCase() == 'severe')) {
+        chips.add(val.isNotEmpty ? "$name: $val" : "Headache");
+      } else if (val.isNotEmpty) {
+        chips.add('$name: $val');
+      } else {
+        chips.add(name);
+      }
+    }
+
+    for (final cs in log.customSymptoms) {
+      chips.add(cs.detail.isNotEmpty ? "${cs.name}: ${cs.detail}" : cs.name);
+    }
+
+    return chips;
+  }
+
+  List<Widget> _buildLoggedTodaySection(DateTime focusedDate, DateTime today, profile) {
+    final todayLog = widget.storage.getLogForDate(focusedDate);
+    final chips = _getLoggedSymptomChips(todayLog);
+    final notes = todayLog?.notes.trim() ?? '';
+    if (chips.isEmpty && notes.isEmpty) return const [];
+    final isToday = focusedDate.isAtSameMomentAs(today);
+
+    void openTrack() {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => TrackHubScreen(
+            date: focusedDate,
+            storage: widget.storage,
+            data: OnboardingData(
+              cycleType: profile.cycleType,
+              isPregnant: profile.isPregnant,
+              lastPeriod: profile.lastPeriod,
+              showFertility: profile.showFertility,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return [
+      Text(
+        isToday
+            ? "LOGGED TODAY"
+            : "LOGGED ON ${DateFormat("MMM d").format(focusedDate).toUpperCase()}",
+        style: CircaColors.eyebrow,
+      ),
+      const SizedBox(height: 12),
+      GestureDetector(
+        onTap: openTrack,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: CircaColors.paper,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: CircaColors.line, width: 1.5),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      chips.isNotEmpty
+                          ? "${chips.length} ${chips.length == 1 ? 'SYMPTOM' : 'SYMPTOMS'} LOGGED"
+                          : "NOTES",
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.2,
+                        color: CircaColors.muted,
+                      ),
+                    ),
+                  ),
+                  const Icon(Icons.edit_outlined, size: 18, color: CircaColors.muted),
+                ],
+              ),
+              if (chips.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: chips.map((chipText) {
+                    return Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: CircaColors.apricot,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        chipText,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: CircaColors.clay,
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ],
+              if (notes.isNotEmpty) ...[
+                if (chips.isNotEmpty) const SizedBox(height: 14),
+                if (chips.isNotEmpty)
+                  const Text(
+                    "Notes",
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: CircaColors.muted,
+                    ),
+                  ),
+                const SizedBox(height: 6),
+                Text(
+                  notes,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w400,
+                    color: CircaColors.ink,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: 32),
+    ];
+  }
+
   Widget _buildQuickLogChip(String label, DateTime date, profile) {
     final isMore = label == '+ More';
     return GestureDetector(
       onTap: () async {
+        if (isMore) {
+          setState(() => _dismissedOnboardingBack = true);
+          final data = OnboardingData(
+            cycleType: profile.cycleType,
+            isPregnant: profile.isPregnant,
+            lastPeriod: profile.lastPeriod,
+            showFertility: profile.showFertility,
+          );
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => TrackHubScreen(
+                date: date,
+                storage: widget.storage,
+                data: data,
+              ),
+            ),
+          );
+          return;
+        }
+
         final existing = widget.storage.getLogForDate(date);
         final draft = existing?.copyWith() ?? DayLog(date: date, loggedAt: AppClock.now());
 
@@ -491,7 +735,7 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
           MaterialPageRoute(
             builder: (_) => SymptomsSubScreen(
               draft: draft,
-              preSelected: isMore ? null : label,
+              preSelected: label,
             ),
           ),
         );
