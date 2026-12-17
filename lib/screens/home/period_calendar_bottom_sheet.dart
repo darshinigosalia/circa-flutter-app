@@ -581,18 +581,34 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
     final allLogs = widget.storage?.getAllLogs() ?? [];
     final periods = _allPeriods();
 
-    // Predicted fertile window (projected from the most recent period start)
-    // Only shown if fertility tracking is enabled in onboarding and settings.
+    // Full-timeline shading across the displayed month (and 1-day padding for band rounding)
     final showFertility = widget.storage?.isFertilityVisible ?? false;
-    final fertileLmp = showFertility
-        ? (widget.storage?.mostRecentPeriodStart ?? widget.storage?.profile?.lastPeriod)
-        : null;
-    final fertileCycleLength = widget.storage?.profile?.cycleLengthInDays ?? 28;
-    final fertileOvDay = CycleMath.getOvulationDay(fertileCycleLength);
-    bool isFertileDay(DateTime d) =>
-        fertileLmp != null &&
-        !d.isBefore(DateTime(fertileLmp.year, fertileLmp.month, fertileLmp.day)) &&
-        CycleMath.isFertileWindow(d, fertileLmp, fertileCycleLength);
+    final fertileLmp = widget.storage?.mostRecentPeriodStart ?? widget.storage?.profile?.lastPeriod;
+    final fertileCycleLength = allLogs.isNotEmpty
+        ? CycleExtractor.calculatePredictedCycleLength(
+            allLogs,
+            fallbackCycleLength: widget.storage?.profile?.cycleLengthInDays ?? 28,
+          )
+        : (widget.storage?.profile?.cycleLengthInDays ?? 28);
+    final fertilePeriodLength = allLogs.isNotEmpty
+        ? CycleExtractor.calculatePredictedPeriodLength(
+            allLogs,
+            fallbackPeriodLength: widget.storage?.profile?.periodLengthInDays ?? 4,
+          )
+        : (widget.storage?.profile?.periodLengthInDays ?? 4);
+    final monthStart = DateTime(_displayMonth.year, _displayMonth.month, 1);
+    final monthEnd = DateTime(_displayMonth.year, _displayMonth.month, daysInMonth);
+    final timelineShading = CycleMath.buildTimelineShading(
+      allLogs: allLogs,
+      fallbackLastPeriod: fertileLmp,
+      cycleLengthInDays: fertileCycleLength,
+      periodLengthInDays: fertilePeriodLength,
+      today: today,
+      rangeStart: CycleMath.addDays(monthStart, -1),
+      rangeEnd: CycleMath.addDays(monthEnd, 1),
+      showFertility: showFertility,
+    );
+    bool isFertileDay(DateTime d) => timelineShading.isFertile(d);
 
     return Column(
       children: [
@@ -646,8 +662,9 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
             final colIndex = index % 7;
 
             final isFertile = !isInRange && !isStart && !isEnd && isFertileDay(date);
-            final prevFertile = isFertileDay(date.subtract(const Duration(days: 1)));
-            final nextFertile = isFertileDay(date.add(const Duration(days: 1)));
+            final isPredicted = !isInRange && !isStart && !isEnd && !isRecorded && timelineShading.isPredictedPeriod(date);
+            final prevFertile = isFertileDay(CycleMath.addDays(date, -1));
+            final nextFertile = isFertileDay(CycleMath.addDays(date, 1));
 
             return GestureDetector(
               onTap: () => handleDateTap(date),
@@ -655,8 +672,20 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
               child: Stack(
                 alignment: Alignment.center,
                 children: [
+                  // Predicted period day soft tint
+                  if (isPredicted)
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: CircaColors.clay.withValues(alpha: 0.12),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: CircaColors.clay.withValues(alpha: 0.4), width: 1),
+                      ),
+                    ),
+
                   // Predicted fertile window band (sage)
-                  if (isFertile)
+                  if (isFertile && !isPredicted)
                     Container(
                       width: double.infinity,
                       height: 36,
@@ -710,7 +739,7 @@ class _PeriodCalendarBottomSheetState extends State<PeriodCalendarBottomSheet> {
               "Period",
               style: TextStyle(fontSize: 12, color: CircaColors.muted),
             ),
-            if (fertileLmp != null) ...[
+            if (showFertility && fertileLmp != null) ...[
               const SizedBox(width: 16),
               Container(
                 width: 14,

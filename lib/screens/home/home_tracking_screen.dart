@@ -10,6 +10,7 @@ import '../track/symptoms_sub_screen.dart';
 import '../charts/charts_screen.dart';
 import '../common/circa_drawer.dart';
 import '../track/med_track_screen.dart';
+import '../../utils/cycle_math.dart';
 import 'package:circa_app/utils/app_clock.dart';
 
 class ScheduleItem {
@@ -84,13 +85,10 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
           if (anchorDateStr != null) {
             final anchorDate = DateTime.parse(anchorDateStr);
             final interval = profile.anchor!['interval'] as int;
-            
-            final anchorNormalized = DateTime(anchorDate.year, anchorDate.month, anchorDate.day);
-            final sinceDays = today.difference(anchorNormalized).inDays;
-            
-            final offset = ((sinceDays % interval) + interval) % interval;
-            dayOf = offset + 1;
-            nextInDays = interval - offset;
+
+            final status = CycleMath.getAnchorStatus(anchorDate, interval, today);
+            dayOf = status.dayInInterval;
+            nextInDays = status.daysUntilNext;
 
             if (!isPeriPostmenopause && !isPausePeriodTracking) {
               logoAngle = ((dayOf - 1) / interval) * 360;

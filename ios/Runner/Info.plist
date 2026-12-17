@@ -70,6 +70,8 @@
 	<true/>
 	<key>NSFaceIDUsageDescription</key>
 	<string>We use Face ID to keep your health data private and secure.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Circa saves decoy app icons to your Camera Roll when you request them in Stealth Mode.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

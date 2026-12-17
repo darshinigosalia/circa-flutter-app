@@ -1,8 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:image_gallery_saver/image_gallery_saver.dart';
-import 'package:flutter_dynamic_icon/flutter_dynamic_icon.dart';
 import '../../theme/colors.dart';
 import '../../services/storage_service.dart';
 import '../common/components.dart';
@@ -17,6 +15,8 @@ class StealthModeScreen extends StatefulWidget {
 }
 
 class _StealthModeScreenState extends State<StealthModeScreen> {
+  static const MethodChannel _stealthChannel = MethodChannel('circa_app/stealth');
+
   late bool _isDiscreet;
   String? _currentIcon;
   bool _isSaving = false;
@@ -28,21 +28,31 @@ class _StealthModeScreenState extends State<StealthModeScreen> {
     _currentIcon = widget.storage.discreetIconName;
   }
 
+  Future<bool> _supportsAlternateIcons() async {
+    if (!Platform.isIOS) return false;
+    return await _stealthChannel.invokeMethod<bool>('supportsAlternateIcons') ?? false;
+  }
+
+  Future<void> _setAlternateIconName(String? name) async {
+    if (!Platform.isIOS) return;
+    await _stealthChannel.invokeMethod<void>('setAlternateIconName', {'iconName': name});
+  }
+
   Future<void> _toggleDiscreetMode(bool val) async {
     setState(() => _isDiscreet = val);
     widget.storage.saveSetting('isDiscreetModeEnabled', val);
 
     try {
-      if (await FlutterDynamicIcon.supportsAlternateIcons) {
+      if (await _supportsAlternateIcons()) {
         if (val) {
           // If turning on, set to calculator by default if none selected
           final targetIcon = _currentIcon ?? 'calculator';
-          await FlutterDynamicIcon.setAlternateIconName(targetIcon);
+          await _setAlternateIconName(targetIcon);
           widget.storage.setDiscreetIconName(targetIcon);
           setState(() => _currentIcon = targetIcon);
         } else {
           // If turning off, revert to default
-          await FlutterDynamicIcon.setAlternateIconName(null);
+          await _setAlternateIconName(null);
           // Keep the preference of which icon they had, but disable the pregnancyOutcome
         }
       }
@@ -53,8 +63,8 @@ class _StealthModeScreenState extends State<StealthModeScreen> {
 
   Future<void> _setSpecificIcon(String? name) async {
     try {
-      if (await FlutterDynamicIcon.supportsAlternateIcons) {
-        await FlutterDynamicIcon.setAlternateIconName(name);
+      if (await _supportsAlternateIcons()) {
+        await _setAlternateIconName(name);
         widget.storage.setDiscreetIconName(name);
         setState(() => _currentIcon = name);
       }
@@ -76,7 +86,10 @@ class _StealthModeScreenState extends State<StealthModeScreen> {
       for (var asset in assets) {
         final byteData = await rootBundle.load(asset);
         final bytes = byteData.buffer.asUint8List();
-        await ImageGallerySaver.saveImage(bytes, name: asset.split('/').last.split('.').first);
+        await _stealthChannel.invokeMethod<bool>('saveImageToGallery', {
+          'bytes': bytes,
+          'name': asset.split('/').last.split('.').first,
+        });
       }
 
       if (mounted) {

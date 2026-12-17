@@ -6,6 +6,7 @@ import '../../services/storage_service.dart';
 import '../../theme/colors.dart';
 import '../../utils/app_clock.dart';
 import '../../utils/cycle_extractor.dart';
+import '../../utils/cycle_math.dart';
 import '../../utils/pregnancy_math.dart';
 import 'chart_tracker_models.dart';
 import 'tracker_symbol_painter.dart';
@@ -179,13 +180,13 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
     }
 
     final days = <ChartDayEntry>[];
-    final totalDays = endDate.difference(startDate).inDays + 1;
+    final totalDays = CycleMath.daysBetween(startDate, endDate) + 1;
     final lmp = profile?.lastPeriod != null
-        ? _normalizeDate(profile!.lastPeriod!)
+        ? CycleMath.normalizeDate(profile!.lastPeriod!)
         : null;
 
     for (int i = 0; i < totalDays; i++) {
-      final date = startDate.add(Duration(days: i));
+      final date = CycleMath.addDays(startDate, i);
       final log = logsByDate[date];
       final dateLabel = dateFmt.format(date);
 
@@ -201,7 +202,7 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
         secondary = dateLabel;
         fullLabel = 'Week $w, Day $d · $dateLabel';
       } else if (_mode == ChartMode.cycle && cycleStart != null) {
-        final cycleDay = date.difference(cycleStart).inDays + 1;
+        final cycleDay = CycleMath.daysBetween(cycleStart, date) + 1;
         primary = 'D$cycleDay';
         secondary = dateLabel;
         fullLabel = 'Cycle Day $cycleDay · $dateLabel';

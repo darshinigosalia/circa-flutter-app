@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:circa_app/screens/common/components.dart';
+import 'package:circa_app/theme/colors.dart';
 import 'package:circa_app/screens/home/cycle_home_screen.dart';
 import 'package:circa_app/screens/home/period_calendar_bottom_sheet.dart';
 import 'package:circa_app/screens/settings/settings_screen.dart';
@@ -477,6 +478,189 @@ void main() {
 
     final logo = tester.widget<CircaLogo>(find.byType(CircaLogo));
     expect(logo.angle, closeTo(0.0, 0.01));
+  });
+
+  testWidgets('Shows active fertile window with "Active now" during Ovulation phase, and projects next cycle only after ovDay + 1 passes', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    await tester.runAsync(() async {
+      await storage.clearAllData();
+      await storage.saveProfile(UserProfile(
+        cycleType: CycleType.periods,
+        cycleLengthInDays: 28,
+        periodLengthInDays: 4,
+        lastPeriod: DateTime(2026, 12, 1),
+        showFertility: true,
+      ));
+      await storage.saveLog(DayLog(
+        date: DateTime(2026, 12, 1),
+        loggedAt: DateTime(2026, 12, 1),
+        periodStarted: true,
+      ));
+    });
+
+    // Cycle Day 14 (Dec 14) is inside fertile window [Dec 11..Dec 15]
+    AppClock.setFixedTime(DateTime(2026, 12, 14));
+
+    await tester.pumpWidget(MaterialApp(
+      home: CycleHomeScreen(
+        data: OnboardingData(lastPeriod: DateTime(2026, 12, 1), periodLengthInDays: 4),
+        storage: storage,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('CYCLE DAY 14'), findsOneWidget);
+    expect(find.text('Ovulation phase'), findsOneWidget);
+    expect(find.text('Dec 11–15'), findsOneWidget);
+    expect(find.text('Active now'), findsOneWidget);
+    expect(find.text('Dec 29'), findsOneWidget);
+    expect(find.text('in 15 days'), findsOneWidget);
+
+    // Cycle Day 16 (Dec 16) is past ovDay + 1 -> projects next cycle's fertile window (Jan 8–12)
+    AppClock.setFixedTime(DateTime(2026, 12, 16));
+    await tester.pumpWidget(MaterialApp(
+      home: CycleHomeScreen(
+        key: const ValueKey('dec16'),
+        data: OnboardingData(lastPeriod: DateTime(2026, 12, 1), periodLengthInDays: 4),
+        storage: storage,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Luteal phase'), findsOneWidget);
+    expect(find.text('Jan 8–12'), findsOneWidget);
+    expect(find.text('Active now'), findsNothing);
+    expect(find.text('in 23 days'), findsOneWidget);
+  });
+
+  testWidgets('Hides 3-cycle onboarding banner once 3+ completed cycles are recorded and syncs metrics to focused cycle', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    await tester.runAsync(() async {
+      await storage.clearAllData();
+      await storage.saveProfile(UserProfile(
+        cycleType: CycleType.periods,
+        cycleLengthInDays: 28,
+        periodLengthInDays: 4,
+        lastPeriod: DateTime(2026, 12, 1),
+        showFertility: true,
+      ));
+      // 3 completed cycles + 1 ongoing cycle = 4 starts
+      for (final start in [
+        DateTime(2026, 9, 8),
+        DateTime(2026, 10, 6),
+        DateTime(2026, 11, 3),
+        DateTime(2026, 12, 1),
+      ]) {
+        await storage.saveLog(DayLog(
+          date: start,
+          loggedAt: start,
+          periodStarted: true,
+          bleedingFlowLevel: 'Medium',
+        ));
+      }
+    });
+
+    AppClock.setFixedTime(DateTime(2026, 12, 15));
+
+    await tester.pumpWidget(MaterialApp(
+      home: CycleHomeScreen(
+        data: OnboardingData(lastPeriod: DateTime(2026, 12, 1), periodLengthInDays: 4),
+        storage: storage,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    // Banner updates to median refinement copy when 3+ completed cycles exist
+    expect(
+      find.text('Predictions adapt as you log. Once we have 3 cycles recorded, predictions will refine to your median cycle length.'),
+      findsNothing,
+    );
+    expect(
+      find.text('Predictions adapt as you log. Currently based on your median cycle length from your recent cycles.'),
+      findsOneWidget,
+    );
+    // Cycle Day 15 (Dec 15) is still in fertile window [Dec 11..Dec 15]
+    expect(find.text('CYCLE DAY 15'), findsOneWidget);
+    expect(find.text('Dec 11–15'), findsOneWidget);
+    expect(find.text('Active now'), findsOneWidget);
+    expect(find.text('Dec 29'), findsOneWidget);
+    expect(find.text('in 14 days'), findsOneWidget);
+  });
+
+  testWidgets('Horizontal date strip persistently shades recorded, predicted period, and fertile days without tapping', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    await tester.runAsync(() async {
+      await storage.clearAllData();
+      await storage.saveProfile(UserProfile(
+        cycleType: CycleType.periods,
+        cycleLengthInDays: 28,
+        periodLengthInDays: 4,
+        lastPeriod: DateTime(2026, 12, 1),
+        showFertility: true,
+      ));
+      await storage.saveLog(DayLog(
+        date: DateTime(2026, 12, 1),
+        loggedAt: DateTime(2026, 12, 1),
+        periodStarted: true,
+        bleedingFlowLevel: 'Medium',
+      ));
+      await storage.saveLog(DayLog(
+        date: DateTime(2026, 12, 4),
+        loggedAt: DateTime(2026, 12, 4),
+        periodEnded: true,
+      ));
+    });
+
+    // Today & focused date is Dec 13 (inside Dec 11-15 fertile window)
+    AppClock.setFixedTime(DateTime(2026, 12, 13));
+
+    await tester.pumpWidget(MaterialApp(
+      home: CycleHomeScreen(
+        key: const ValueKey('persistent_shading'),
+        data: OnboardingData(lastPeriod: DateTime(2026, 12, 1), periodLengthInDays: 4),
+        storage: storage,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    // Find the visible fertile pill for Dec 14 (unfocused, fertile) and Dec 13 (focused, fertile)
+    Container? findPillForDay(String dayStr) {
+      final textFinder = find.text(dayStr);
+      if (textFinder.evaluate().isEmpty) return null;
+      final containerFinder = find.ancestor(of: textFinder.first, matching: find.byType(Container));
+      for (final elem in containerFinder.evaluate()) {
+        final w = elem.widget as Container;
+        if (w.decoration is BoxDecoration) {
+          final dec = w.decoration as BoxDecoration;
+          if (dec.borderRadius == BorderRadius.circular(14)) return w;
+        }
+      }
+      return null;
+    }
+
+    final pill13 = findPillForDay('13');
+    final pill14 = findPillForDay('14');
+    expect(pill13, isNotNull);
+    expect(pill14, isNotNull);
+
+    // Focused Dec 13 keeps underlying fertile shade AND has clay selection border (width 2.5)
+    final dec13 = pill13!.decoration as BoxDecoration;
+    expect(dec13.color, CircaColors.accent.withValues(alpha: 0.18));
+    expect((dec13.border as Border).top.color, CircaColors.clay);
+    expect((dec13.border as Border).top.width, 2.5);
+
+    // Unfocused Dec 14 also has fertile shade by default without needing to be tapped
+    final dec14 = pill14!.decoration as BoxDecoration;
+    expect(dec14.color, CircaColors.accent.withValues(alpha: 0.18));
   });
 }
 

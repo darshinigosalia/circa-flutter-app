@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import '../models/day_log.dart';
+import '../models/cycle_type.dart';
 import '../models/user_profile.dart';
 import '../models/medication.dart';
 import '../models/appointment.dart';
@@ -76,9 +77,9 @@ class StorageService extends ChangeNotifier {
     if (profile.lastPeriod != null) {
       final logsBox = Hive.box<String>(_boxLogs);
       final now = AppClock.now();
-      final startDate = DateTime(profile.lastPeriod!.year, profile.lastPeriod!.month, profile.lastPeriod!.day);
+      final startDate = CycleMath.normalizeDate(profile.lastPeriod!);
       final length = profile.periodLengthInDays > 0 ? profile.periodLengthInDays : 1;
-      final endDate = startDate.add(Duration(days: length - 1));
+      final endDate = CycleMath.addDays(startDate, length - 1);
 
       DateTime cur = startDate;
       while (!cur.isAfter(endDate)) {
@@ -96,7 +97,7 @@ class StorageService extends ChangeNotifier {
 
         _logs[key] = seedLog;
         await logsBox.put(key, jsonEncode(seedLog.toJson()));
-        cur = DateTime(cur.year, cur.month, cur.day + 1);
+        cur = CycleMath.addDays(cur, 1);
       }
     }
     
@@ -119,10 +120,17 @@ class StorageService extends ChangeNotifier {
     final logsBox = Hive.box<String>(_boxLogs);
     await logsBox.put(key, jsonEncode(log.toJson()));
     
-    // Check if we need to update the profile's prediction anchor, cycle length, or period length
-    if (_profile != null) {
+    // Update menstrual prediction anchor & dynamic lengths only in periods mode
+    // (strict isolation for noPeriods, pregnancy, postpartum, and recovery modes).
+    if (_profile != null &&
+        _profile!.cycleType == CycleType.periods &&
+        !_profile!.isPregnant &&
+        _profile!.pregnancyOutcome == null) {
       final allLogs = getAllLogs();
-      final newCycleLength = CycleExtractor.calculatePredictedCycleLength(allLogs);
+      final newCycleLength = CycleExtractor.calculatePredictedCycleLength(
+        allLogs,
+        fallbackCycleLength: _profile!.cycleLengthInDays,
+      );
       final newPeriodLength = CycleExtractor.calculatePredictedPeriodLength(allLogs);
 
       final startDates = CycleMath.getPeriodStarts(allLogs);
@@ -159,9 +167,15 @@ class StorageService extends ChangeNotifier {
     final logsBox = Hive.box<String>(_boxLogs);
     await logsBox.delete(key);
 
-    if (_profile != null) {
+    if (_profile != null &&
+        _profile!.cycleType == CycleType.periods &&
+        !_profile!.isPregnant &&
+        _profile!.pregnancyOutcome == null) {
       final allLogs = getAllLogs();
-      final newCycleLength = CycleExtractor.calculatePredictedCycleLength(allLogs);
+      final newCycleLength = CycleExtractor.calculatePredictedCycleLength(
+        allLogs,
+        fallbackCycleLength: _profile!.cycleLengthInDays,
+      );
       final newPeriodLength = CycleExtractor.calculatePredictedPeriodLength(allLogs);
       final startDates = CycleMath.getPeriodStarts(allLogs);
       final latestStart = startDates.isNotEmpty ? startDates.last : null;

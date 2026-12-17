@@ -1,11 +1,9 @@
 import 'dart:math';
+import 'cycle_math.dart';
 
 class PregnancyMath {
   static int getElapsedDays(DateTime lastPeriod, DateTime today) {
-    // Normalize dates to local midnight to avoid time-of-day math errors
-    final lmp = DateTime(lastPeriod.year, lastPeriod.month, lastPeriod.day);
-    final current = DateTime(today.year, today.month, today.day);
-    return max(0, current.difference(lmp).inDays);
+    return max(0, CycleMath.daysBetween(lastPeriod, today));
   }
 
   static int getWeeks(int elapsedDays) {
@@ -16,14 +14,16 @@ class PregnancyMath {
     return elapsedDays % 7;
   }
 
+  static String formatGestationalAge(int elapsedDays) {
+    return "${getWeeks(elapsedDays)} weeks, ${getDays(elapsedDays)} days";
+  }
+
   static DateTime getDueDate(DateTime lastPeriod) {
-    final lmp = DateTime(lastPeriod.year, lastPeriod.month, lastPeriod.day);
-    return lmp.add(const Duration(days: 280));
+    return CycleMath.addDays(lastPeriod, 280);
   }
 
   static int getDaysToDue(DateTime dueDate, DateTime today) {
-    final current = DateTime(today.year, today.month, today.day);
-    return dueDate.difference(current).inDays;
+    return CycleMath.daysBetween(today, dueDate);
   }
 
   static int getMonths(int weeks) {

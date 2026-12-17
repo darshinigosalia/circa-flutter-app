@@ -255,12 +255,21 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
         }
 
         final now = AppClock.now();
-        final today = DateTime(now.year, now.month, now.day);
+        final today = CycleMath.normalizeDate(now);
         final allLogs = widget.storage.getAllLogs();
+        final profile = widget.storage.profile;
         final cycleLengthInDays = allLogs.isNotEmpty
-            ? CycleExtractor.calculatePredictedCycleLength(allLogs)
-            : (widget.storage.profile?.cycleLengthInDays ?? 28);
-        final periodLengthInDays = widget.storage.profile?.periodLengthInDays ?? widget.data.periodLengthInDays ?? 4;
+            ? CycleExtractor.calculatePredictedCycleLength(
+                allLogs,
+                fallbackCycleLength: profile?.cycleLengthInDays ?? 28,
+              )
+            : (profile?.cycleLengthInDays ?? 28);
+        final periodLengthInDays = allLogs.isNotEmpty
+            ? CycleExtractor.calculatePredictedPeriodLength(
+                allLogs,
+                fallbackPeriodLength: profile?.periodLengthInDays ?? widget.data.periodLengthInDays ?? 4,
+              )
+            : (profile?.periodLengthInDays ?? widget.data.periodLengthInDays ?? 4);
 
         final activeCycleStart = CycleMath.getActiveCycleStart(
           _focusedDate,
@@ -271,12 +280,18 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
             ? CycleMath.getDayInCycle(activeCycleStart, _focusedDate, cycleLengthInDays)
             : null;
         final isRecordedPeriod = CycleMath.isRecordedPeriodDay(_focusedDate, allLogs);
+        final hasShorterPeriodEnded = activeCycleStart != null
+            ? CycleMath.hasShorterPeriodEndedForCycle(activeCycleStart, _focusedDate, allLogs)
+            : false;
+        final showFertility = widget.storage.isFertilityVisible;
         final PhaseInfo? phase = dayInCycle != null
             ? CycleMath.getPhase(
                 dayInCycle,
                 cycleLengthInDays,
                 periodLengthInDays,
                 isRecordedPeriodDay: isRecordedPeriod,
+                hasShorterPeriodEnded: hasShorterPeriodEnded,
+                showFertility: showFertility,
               )
             : (isRecordedPeriod
                 ? PhaseInfo("Menstrual", "Your period; rest and be gentle with yourself.")
@@ -285,32 +300,49 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
         // --- Calculate Upcoming Metrics ---
         // Project Next Period and Fertile Days forward from activeCycleStart (or lmp if before any logged start).
         final metricsStart = activeCycleStart ?? lmp;
-        // 1. Next Period
-        final nextPeriod = CycleMath.getNextPeriod(metricsStart, today, cycleLengthInDays);
+        // 1. Next Period (relative to _focusedDate, never auto-advancing past overdue dates)
+        final nextPeriod = CycleMath.getNextPeriod(metricsStart, _focusedDate, cycleLengthInDays);
+        final variabilityDays = CycleExtractor.calculateCycleVariabilityDays(allLogs);
         final nextPeriodDates = DateFormat("MMM d").format(nextPeriod);
-        final daysToNextPeriod = CycleMath.daysBetween(today, nextPeriod);
-        final nextPeriodCountdown = daysToNextPeriod == 0 ? "Today" : "in $daysToNextPeriod days";
+        final nextPeriodCountdown = CycleMath.formatPeriodCountdown(_focusedDate, nextPeriod);
 
-        // 2. Next Fertile Window
-        // If the current cycle's window hasn't started yet, it is the "next" one;
-        // otherwise use the next cycle's window.
+        // 2. Next / Active Fertile Window
+        // Show the current cycle's fertile window (with "Active now") while _focusedDate
+        // is inside [ovulationDay - 3, ovulationDay + 1]. Only project the next cycle's
+        // fertile window after ovulationDay + 1 has passed.
         final ovDayOffset = CycleMath.getOvulationDay(cycleLengthInDays) - 1;
         DateTime fertileStartFor(DateTime cycleStart) =>
-            cycleStart.add(Duration(days: ovDayOffset - 3));
+            CycleMath.addDays(cycleStart, ovDayOffset - 3);
         DateTime fertileEndFor(DateTime cycleStart) =>
-            cycleStart.add(Duration(days: ovDayOffset + 1));
+            CycleMath.addDays(cycleStart, ovDayOffset + 1);
 
-        final currentWindowStarted = !fertileStartFor(metricsStart).isAfter(today);
-        final nextCycleStart = currentWindowStarted ? nextPeriod : metricsStart;
+        final currentFertileStart = fertileStartFor(metricsStart);
+        final currentFertileEnd = fertileEndFor(metricsStart);
+        final isInActiveFertileWindow =
+            !_focusedDate.isBefore(currentFertileStart) &&
+            !_focusedDate.isAfter(currentFertileEnd);
+        final hasCurrentWindowPassed = _focusedDate.isAfter(currentFertileEnd);
 
+        final nextCycleStart = hasCurrentWindowPassed ? nextPeriod : metricsStart;
         final nextFertileStart = fertileStartFor(nextCycleStart);
         final nextFertileEnd = fertileEndFor(nextCycleStart);
         final nextFertileDates = nextFertileStart.month == nextFertileEnd.month
             ? "${DateFormat("MMM d").format(nextFertileStart)}–${DateFormat("d").format(nextFertileEnd)}"
             : "${DateFormat("MMM d").format(nextFertileStart)}–${DateFormat("MMM d").format(nextFertileEnd)}";
-        final daysToNextFertile = CycleMath.daysBetween(today, nextFertileStart);
-        final nextFertileSubtitle = daysToNextFertile > 0 ? "in $daysToNextFertile days" : "$cycleLengthInDays day avg";
+        final daysToNextFertile = CycleMath.daysBetween(_focusedDate, nextFertileStart);
+        final String nextFertileSubtitle;
+        if (isInActiveFertileWindow) {
+          nextFertileSubtitle = "Active now";
+        } else if (daysToNextFertile > 0) {
+          nextFertileSubtitle = daysToNextFertile == 1 ? "in 1 day" : "in $daysToNextFertile days";
+        } else if (daysToNextFertile == 0) {
+          nextFertileSubtitle = "Starts today";
+        } else {
+          nextFertileSubtitle = "±$variabilityDays day range";
+        }
 
+        final completedCycles =
+            CycleExtractor.extractCycles(allLogs).where((c) => c.length != null).toList();
         final isPeriPostmenopause =
             widget.storage.getSetting('periPostmenopause', defaultValue: false) == true;
         final isPausePeriodTracking =
@@ -325,9 +357,12 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
         } else if (isPausePeriodTracking) {
           predictionsNote =
               "Cycle predictions are on pause. You can still log daily symptoms and notes to honor your rhythm and understand how you feel.";
-        } else {
+        } else if (completedCycles.length < 3) {
           predictionsNote =
               "Predictions adapt as you log. Once we have 3 cycles recorded, predictions will refine to your median cycle length.";
+        } else {
+          predictionsNote =
+              "Predictions adapt as you log. Currently based on your median cycle length from your recent cycles.";
         }
 
         return Scaffold(
@@ -369,13 +404,24 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
                         ),
                       ),
                       const SizedBox(height: 10),
-                      _buildHorizontalDateSlider(
-                        allLogs,
-                        today,
-                        (d) =>
-                            widget.storage.isFertilityVisible &&
-                            !d.isBefore(DateTime(metricsStart.year, metricsStart.month, metricsStart.day)) &&
-                            CycleMath.isFertileWindow(d, metricsStart, cycleLengthInDays),
+                      Builder(
+                        builder: (context) {
+                          final earliest = _focusedDate.isBefore(today) ? _focusedDate : today;
+                          final latest = _focusedDate.isAfter(today) ? _focusedDate : today;
+                          final displayMin = _displayMonth.isBefore(earliest) ? _displayMonth : earliest;
+                          final displayMax = _displayMonth.isAfter(latest) ? _displayMonth : latest;
+                          final timelineShading = CycleMath.buildTimelineShading(
+                            allLogs: allLogs,
+                            fallbackLastPeriod: lmp,
+                            cycleLengthInDays: cycleLengthInDays,
+                            periodLengthInDays: periodLengthInDays,
+                            today: today,
+                            rangeStart: CycleMath.addDays(displayMin, -365),
+                            rangeEnd: CycleMath.addDays(displayMax, 365),
+                            showFertility: showFertility && !isPeriPostmenopause && !isPausePeriodTracking,
+                          );
+                          return _buildHorizontalDateSlider(timelineShading, today);
+                        },
                       ),
                       const SizedBox(height: 24),
 
@@ -601,9 +647,8 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
   }
 
   Widget _buildHorizontalDateSlider(
-    List<DayLog> allLogs,
+    CycleTimelineShading timelineShading,
     DateTime today,
-    bool Function(DateTime) isFertileDay,
   ) {
     return SizedBox(
       height: 66,
@@ -617,17 +662,29 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
           itemExtent: 60.0,
         itemBuilder: (context, index) {
           final offsetDays = index - _virtualCenterIndex;
-          final date = DateTime(_anchorDate.year, _anchorDate.month, _anchorDate.day + offsetDays);
+          final date = CycleMath.addDays(_anchorDate, offsetDays);
           final isFocused = date.year == _focusedDate.year &&
               date.month == _focusedDate.month &&
               date.day == _focusedDate.day;
           final isToday = date.year == today.year &&
               date.month == today.month &&
               date.day == today.day;
-          final isRecorded = CycleMath.isRecordedPeriodDay(date, allLogs);
-          final isFertile = !isRecorded && isFertileDay(date);
+          final isRecorded = timelineShading.isRecordedPeriod(date);
+          final isPredicted = !isRecorded && timelineShading.isPredictedPeriod(date);
+          final isFertile = !isRecorded && !isPredicted && timelineShading.isFertile(date);
           final weekdayStr = DateFormat("E").format(date).substring(0, 3).toUpperCase();
           final dayNum = date.day;
+
+          final Color bgColor;
+          if (isRecorded) {
+            bgColor = CircaColors.clay.withValues(alpha: 0.16);
+          } else if (isPredicted) {
+            bgColor = CircaColors.clay.withValues(alpha: 0.08);
+          } else if (isFertile) {
+            bgColor = CircaColors.accent.withValues(alpha: 0.18);
+          } else {
+            bgColor = CircaColors.paper;
+          }
 
           return GestureDetector(
             onTap: () {
@@ -641,17 +698,15 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
               width: 52,
               margin: const EdgeInsets.only(right: 8),
               decoration: BoxDecoration(
-                color: isFocused
-                    ? CircaColors.clay
-                    : (isRecorded
-                        ? CircaColors.clay.withValues(alpha: 0.12)
-                        : (isFertile ? CircaColors.accent.withValues(alpha: 0.18) : CircaColors.paper)),
+                color: bgColor,
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color: isFocused
                       ? CircaColors.clay
-                      : (isToday ? CircaColors.ink : CircaColors.line),
-                  width: isToday ? 2.0 : 1.5,
+                      : (isToday
+                          ? CircaColors.ink
+                          : (isPredicted ? CircaColors.clay.withValues(alpha: 0.35) : CircaColors.line)),
+                  width: isFocused ? 2.5 : (isToday ? 2.0 : 1.5),
                 ),
               ),
               child: Column(
@@ -662,7 +717,7 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w600,
-                      color: isFocused ? Colors.white70 : CircaColors.muted,
+                      color: isFocused ? CircaColors.clay : CircaColors.muted,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -674,10 +729,10 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
-                          color: isFocused ? Colors.white : CircaColors.ink,
+                          color: isFocused ? CircaColors.clay : CircaColors.ink,
                         ),
                       ),
-                      if (isRecorded && !isFocused) ...[
+                      if (isRecorded) ...[
                         const SizedBox(width: 3),
                         Container(
                           width: 5,
@@ -685,6 +740,16 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
                           decoration: const BoxDecoration(
                             color: CircaColors.clay,
                             shape: BoxShape.circle,
+                          ),
+                        ),
+                      ] else if (isPredicted) ...[
+                        const SizedBox(width: 3),
+                        Container(
+                          width: 5,
+                          height: 5,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: CircaColors.clay, width: 1.2),
                           ),
                         ),
                       ],
