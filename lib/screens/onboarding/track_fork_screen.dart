@@ -17,34 +17,45 @@ class TrackForkScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: BackButton(
-          color: CircaColors.ink,
-          onPressed: () {
-            if (Navigator.of(context).canPop()) {
-              Navigator.of(context).pop();
-            } else {
-              Navigator.of(context).pushReplacement(
-                MaterialPageRoute(
-                  builder: (_) => IntroScreen(
-                    storage: storage,
-                    startAtLastPage: true,
-                  ),
-                ),
-              );
-            }
-          },
-        ),
-      ),
+      backgroundColor: CircaColors.warmCream,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 26),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 16),
+              SizedBox(
+                height: 44,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: IconButton(
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                    alignment: Alignment.centerLeft,
+                    icon: const Icon(
+                      Icons.arrow_back_ios_new_rounded,
+                      size: 20,
+                      color: CircaColors.ink,
+                    ),
+                    tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                    onPressed: () {
+                      if (Navigator.of(context).canPop()) {
+                        Navigator.of(context).pop();
+                      } else {
+                        Navigator.of(context).pushReplacement(
+                          MaterialPageRoute(
+                            builder: (_) => IntroScreen(
+                              storage: storage,
+                              startAtLastPage: true,
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
               Text("GETTING STARTED", style: CircaColors.eyebrow),
               const SizedBox(height: 12),
               Text("What would you like to track?", style: CircaColors.title),
@@ -55,7 +66,7 @@ class TrackForkScreen extends StatelessWidget {
               ),
               const SizedBox(height: 32),
               CircaChoiceCard(
-                icon: Icons.water_drop_outlined, // Nature/botanical placeholder
+                icon: Icons.event_repeat_outlined,
                 title: "I have a menstrual cycle",
                 subtitle: "I have a monthly bleed I'd like to follow (even if it is irregular)",
                 onTap: () {
@@ -67,7 +78,7 @@ class TrackForkScreen extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               CircaChoiceCard(
-                icon: Icons.eco_outlined, // Botanical placeholder
+                icon: Icons.eco_outlined,
                 title: "I don't currently have a period",
                 subtitle: "Pregnancy, hormones, menopause, or no bleed right now",
                 onTap: () {

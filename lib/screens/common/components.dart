@@ -79,18 +79,20 @@ class CircaButton extends StatelessWidget {
 }
 
 class CircaChoiceCard extends StatefulWidget {
-  final IconData icon;
+  final IconData? icon;
+  final Widget? iconWidget;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
 
   const CircaChoiceCard({
     super.key,
-    required this.icon,
+    this.icon,
+    this.iconWidget,
     required this.title,
     required this.subtitle,
     required this.onTap,
-  });
+  }) : assert(icon != null || iconWidget != null, 'Provide either icon or iconWidget');
 
   @override
   State<CircaChoiceCard> createState() => _CircaChoiceCardState();
@@ -105,63 +107,84 @@ class _CircaChoiceCardState extends State<CircaChoiceCard> {
     final isActive = _isHovered || _isPressed;
     
     return MouseRegion(
+      cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _isHovered = true),
       onExit: (_) => setState(() => _isHovered = false),
-      child: GestureDetector(
-        onTapDown: (_) => setState(() => _isPressed = true),
-        onTapUp: (_) => setState(() => _isPressed = false),
-        onTapCancel: () => setState(() => _isPressed = false),
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: isActive ? CircaColors.accentSoft : CircaColors.paper,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: isActive ? CircaColors.accent : CircaColors.line,
-              width: 1.5,
+      child: Semantics(
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (_) => setState(() => _isPressed = true),
+          onTapUp: (_) => setState(() => _isPressed = false),
+          onTapCancel: () => setState(() => _isPressed = false),
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+            decoration: BoxDecoration(
+              color: isActive ? CircaColors.accentSoft : CircaColors.paper,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isActive ? CircaColors.accent : CircaColors.line,
+                width: 1.0,
+              ),
             ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: CircaColors.accentSoft,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(widget.icon, color: CircaColors.accent, size: 20),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.title,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 16,
-                        color: CircaColors.ink,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: CircaColors.accentSoft,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  alignment: Alignment.center,
+                  child: widget.iconWidget ??
+                      Icon(
+                        widget.icon,
+                        color: CircaColors.brandSage,
+                        size: 24,
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      widget.subtitle,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        color: CircaColors.muted,
-                        height: 1.4,
-                      ),
-                    ),
-                  ],
                 ),
-              ),
-              const SizedBox(width: 16),
-              const Icon(Icons.arrow_forward_ios, size: 16, color: CircaColors.muted),
-            ],
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.title,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 16,
+                          height: 1.25,
+                          color: CircaColors.ink,
+                        ),
+                      ),
+                      if (widget.subtitle.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          widget.subtitle,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            color: CircaColors.muted,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 14),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: CircaColors.muted,
+                ),
+              ],
+            ),
           ),
         ),
       ),
