@@ -12,6 +12,7 @@ import '../common/circa_drawer.dart';
 import '../track/med_track_screen.dart';
 import '../settings/settings_screen.dart';
 import '../../utils/cycle_math.dart';
+import '../../utils/route_resolver.dart';
 import 'package:circa_app/utils/app_clock.dart';
 
 class ScheduleItem {
@@ -41,7 +42,7 @@ class HomeTrackingScreen extends StatefulWidget {
   State<HomeTrackingScreen> createState() => _HomeTrackingScreenState();
 }
 
-class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
+class _HomeTrackingScreenState extends State<HomeTrackingScreen> with RouteAware {
   bool _dismissedOnboardingBack = false;
   late DateTime _focusedDate;
 
@@ -50,6 +51,29 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
     super.initState();
     final now = AppClock.now();
     _focusedDate = DateTime(now.year, now.month, now.day);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final modalRoute = ModalRoute.of(context);
+    if (modalRoute != null) {
+      appRouteObserver.subscribe(this, modalRoute);
+    }
+  }
+
+  @override
+  void dispose() {
+    appRouteObserver.unsubscribe(this);
+    super.dispose();
+  }
+
+  @override
+  void didPushNext() {
+    // Only show the onboarding Back/dismiss row on the initial arrival after onboarding.
+    if (!_dismissedOnboardingBack) {
+      setState(() => _dismissedOnboardingBack = true);
+    }
   }
 
   void _shiftFocusedDay(int delta) {
