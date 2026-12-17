@@ -69,6 +69,7 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
         : ChartTimeRange.monthly;
 
     _initTrackerSelection();
+    widget.storage.addListener(_onStorageChanged);
 
     _headerHorizontalCtrl.addListener(() {
       if (_syncingScroll) return;
@@ -101,18 +102,48 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
           ? ChartTimeRange.currentCycle
           : ChartTimeRange.monthly;
       _initTrackerSelection();
+    widget.storage.addListener(_onStorageChanged);
     }
   }
 
   @override
   void dispose() {
+    widget.storage.removeListener(_onStorageChanged);
     _headerHorizontalCtrl.dispose();
     _gridHorizontalCtrl.dispose();
     super.dispose();
   }
 
+  void _onStorageChanged() {
+    if (!mounted) return;
+    final available = ChartTrackerRegistry.trackersForMode(
+      _mode,
+      profile: widget.storage.profile,
+    );
+    final availableIds = available.map((t) => t.id).toSet();
+    final hormoneIds = available
+        .where((t) => ChartTrackerRegistry.isHormoneTrackerId(t.id))
+        .map((t) => t.id);
+
+    setState(() {
+      _enabledTrackerIds.removeWhere((id) => !availableIds.contains(id));
+      _enabledTrackerIds.addAll(hormoneIds);
+      if (_selectedSparklineTracker != null &&
+          !availableIds.contains(_selectedSparklineTracker!.id)) {
+        _selectedSparklineTracker = null;
+      }
+      if (_selectedCell != null &&
+          !availableIds.contains(_selectedCell!.tracker.id)) {
+        _selectedCell = null;
+      }
+    });
+  }
+
   void _initTrackerSelection() {
-    final available = ChartTrackerRegistry.trackersForMode(_mode);
+    final available = ChartTrackerRegistry.trackersForMode(
+      _mode,
+      profile: widget.storage.profile,
+    );
     final allLogs = widget.storage.getAllLogs();
 
     // Default to trackers that have logged data; if none logged yet, show all mode trackers.
@@ -127,6 +158,11 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
     if (activeIds.isEmpty) {
       _enabledTrackerIds = available.map((t) => t.id).toSet();
     } else {
+      for (final tracker in available) {
+        if (ChartTrackerRegistry.isHormoneTrackerId(tracker.id)) {
+          activeIds.add(tracker.id);
+        }
+      }
       _enabledTrackerIds = activeIds;
     }
   }
@@ -258,7 +294,10 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
 
     final allLogs = widget.storage.getAllLogs();
     final days = _buildDayEntries(allLogs);
-    final modeTrackers = ChartTrackerRegistry.trackersForMode(_mode);
+    final modeTrackers = ChartTrackerRegistry.trackersForMode(
+      _mode,
+      profile: widget.storage.profile,
+    );
 
     final visibleTrackers = modeTrackers.where((t) {
       if (!_enabledTrackerIds.contains(t.id)) return false;
@@ -810,7 +849,10 @@ class _ChartsTrackedLogsTabState extends State<ChartsTrackedLogsTab> {
           const SizedBox(height: 4),
           TextButton(
             onPressed: () {
-              final modeTrackers = ChartTrackerRegistry.trackersForMode(_mode);
+              final modeTrackers = ChartTrackerRegistry.trackersForMode(
+                _mode,
+                profile: widget.storage.profile,
+              );
               setState(() {
                 _enabledTrackerIds = modeTrackers.map((t) => t.id).toSet();
                 _showActiveOnly = false;

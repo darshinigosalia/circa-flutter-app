@@ -384,7 +384,12 @@ class _TrackHubScreenState extends State<TrackHubScreen> {
 
   void _openSymptoms() async {
     final updatedDraft = await Navigator.of(context).push<DayLog>(
-      MaterialPageRoute(builder: (_) => SymptomsSubScreen(draft: _log)),
+      MaterialPageRoute(
+        builder: (_) => SymptomsSubScreen(
+          draft: _log,
+          storage: widget.storage,
+        ),
+      ),
     );
     if (updatedDraft != null && mounted) {
       final stored = widget.storage.getLogForDate(_selectedDate);

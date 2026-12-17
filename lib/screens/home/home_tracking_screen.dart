@@ -114,7 +114,16 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
           }
         }
 
-        final List<String> displaySymptoms = profile.symptomsToTrack.take(6).toList();
+        const hiddenForNonBleeding = {
+          'bleeding',
+          'bleeding flow',
+          'lochia (bleeding)',
+          'feeding',
+        };
+        final List<String> displaySymptoms = profile.symptomsToTrack
+            .where((s) => !hiddenForNonBleeding.contains(s.trim().toLowerCase()))
+            .take(6)
+            .toList();
 
         // --- Schedule Logic ---
         final allMeds = widget.storage.getAllMedications();
@@ -746,6 +755,7 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> {
             builder: (_) => SymptomsSubScreen(
               draft: draft,
               preSelected: label,
+              storage: widget.storage,
             ),
           ),
         );

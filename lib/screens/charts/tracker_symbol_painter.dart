@@ -354,6 +354,113 @@ class _TrackerSymbolPainter extends CustomPainter {
         canvas.drawPath(hex, stroke);
         canvas.drawCircle(Offset(cx, cy), r * 0.22, fill);
         break;
+
+      case TrackerSymbolShape.hormonePill:
+        // Minimalist tilted capsule with center divider
+        canvas.save();
+        canvas.translate(cx, cy);
+        canvas.rotate(-math.pi / 4);
+        final capsule = RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset.zero, width: r * 1.6, height: r * 0.85),
+          Radius.circular(r * 0.425),
+        );
+        canvas.drawRRect(capsule, stroke);
+        canvas.drawLine(
+          Offset(0, -r * 0.42),
+          Offset(0, r * 0.42),
+          stroke,
+        );
+        canvas.restore();
+        break;
+
+      case TrackerSymbolShape.hormoneIud:
+        // Minimalist T-shape anchor glyph
+        canvas.drawLine(
+          Offset(cx - r * 0.72, cy - r * 0.55),
+          Offset(cx + r * 0.72, cy - r * 0.55),
+          stroke,
+        );
+        canvas.drawLine(
+          Offset(cx, cy - r * 0.55),
+          Offset(cx, cy + r * 0.72),
+          stroke,
+        );
+        canvas.drawCircle(Offset(cx, cy + r * 0.78), r * 0.16, fill);
+        break;
+
+      case TrackerSymbolShape.hormonePatch:
+        // Minimalist rounded patch square with centered dot
+        final patchRect = RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(cx, cy), width: r * 1.5, height: r * 1.5),
+          Radius.circular(r * 0.32),
+        );
+        canvas.drawRRect(patchRect, stroke);
+        canvas.drawCircle(Offset(cx, cy), r * 0.24, fill);
+        break;
+
+      case TrackerSymbolShape.hormoneGaht:
+        // Minimalist balanced diamond with horizontal equilibrium bar
+        final diamond = Path()
+          ..moveTo(cx, cy - r * 0.92)
+          ..lineTo(cx + r * 0.88, cy)
+          ..lineTo(cx, cy + r * 0.92)
+          ..lineTo(cx - r * 0.88, cy)
+          ..close();
+        canvas.drawPath(diamond, stroke);
+        canvas.drawLine(
+          Offset(cx - r * 0.42, cy),
+          Offset(cx + r * 0.42, cy),
+          stroke,
+        );
+        break;
+
+      case TrackerSymbolShape.hormoneTestosterone:
+        // Minimalist geometric octagon with centered dot
+        final oct = Path();
+        for (int i = 0; i < 8; i++) {
+          final a = i * math.pi / 4 + math.pi / 8;
+          final px = cx + math.cos(a) * r * 0.88;
+          final py = cy + math.sin(a) * r * 0.88;
+          if (i == 0) {
+            oct.moveTo(px, py);
+          } else {
+            oct.lineTo(px, py);
+          }
+        }
+        oct.close();
+        canvas.drawPath(oct, stroke);
+        canvas.drawCircle(Offset(cx, cy), r * 0.22, fill);
+        break;
+
+      case TrackerSymbolShape.hormoneHrt:
+        // Minimalist balanced dual arcs
+        final arcRect = Rect.fromCircle(center: Offset(cx, cy), radius: r * 0.82);
+        canvas.drawArc(arcRect, -math.pi * 0.35, math.pi * 0.7, false, stroke);
+        canvas.drawArc(arcRect, math.pi * 0.65, math.pi * 0.7, false, stroke);
+        canvas.drawCircle(Offset(cx, cy), r * 0.2, fill);
+        break;
+
+      case TrackerSymbolShape.hormoneFertility:
+        // Minimalist 3-dot equilateral triad
+        final top = Offset(cx, cy - r * 0.65);
+        final left = Offset(cx - r * 0.6, cy + r * 0.48);
+        final right = Offset(cx + r * 0.6, cy + r * 0.48);
+        canvas.drawCircle(top, r * 0.24, fill);
+        canvas.drawCircle(left, r * 0.24, fill);
+        canvas.drawCircle(right, r * 0.24, fill);
+        break;
+
+      case TrackerSymbolShape.hormoneOther:
+        // Minimalist 4-point geometric star / plus-diamond
+        final star = Path()
+          ..moveTo(cx, cy - r * 0.92)
+          ..quadraticBezierTo(cx, cy, cx + r * 0.92, cy)
+          ..quadraticBezierTo(cx, cy, cx, cy + r * 0.92)
+          ..quadraticBezierTo(cx, cy, cx - r * 0.92, cy)
+          ..quadraticBezierTo(cx, cy, cx, cy - r * 0.92)
+          ..close();
+        canvas.drawPath(star, stroke);
+        break;
     }
   }
 

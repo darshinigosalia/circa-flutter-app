@@ -1,8 +1,18 @@
 import 'package:flutter/material.dart';
+import '../../models/cycle_type.dart';
 import '../../models/day_log.dart';
 import '../../models/pregnancy_outcome.dart';
 import '../../models/user_profile.dart';
 import '../../theme/colors.dart';
+
+/// Returns true strictly for non-bleeding, non-pregnant users
+/// (`CycleType.noPeriods`, not pregnant, no postpartum/recovery outcome).
+bool isNonBleedingNonPregnantProfile(UserProfile? profile) {
+  return profile != null &&
+      profile.cycleType == CycleType.noPeriods &&
+      !profile.isPregnant &&
+      profile.pregnancyOutcome == null;
+}
 
 /// Supported chart modes across the app lifecycle.
 ///
@@ -50,6 +60,14 @@ enum TrackerSymbolShape {
   customLogsNotes,
   feeding,
   menopausePlaceholder,
+  hormonePill,
+  hormoneIud,
+  hormonePatch,
+  hormoneGaht,
+  hormoneTestosterone,
+  hormoneHrt,
+  hormoneFertility,
+  hormoneOther,
 }
 
 /// Metadata and value-extraction logic for a single row in the Day × Tracked logs matrix.
@@ -351,12 +369,193 @@ class ChartTrackerRegistry {
     ),
   ];
 
-  /// Returns all trackers available for [mode].
-  static List<TrackerDefinition> trackersForMode(ChartMode mode) {
+  static const List<Color> _hormoneEarthyPalette = [
+    Color(0xFF3B5247), // Forest sage
+    Color(0xFF5C4B3B), // Warm umber
+    Color(0xFF4A5D6A), // Muted slate
+  ];
+
+  static bool isHormoneTrackerId(String id) => id.startsWith('hormone_');
+
+  /// Returns all trackers available for [mode], optionally tailored to [profile].
+  ///
+  /// Strictly for non-bleeding, non-pregnant users (`isNonBleedingNonPregnantProfile`),
+  /// `bleeding_flow` is removed and replaced with separate entries for each
+  /// hormone / contraception method selected in onboarding or settings.
+  static List<TrackerDefinition> trackersForMode(
+    ChartMode mode, {
+    UserProfile? profile,
+  }) {
     if (mode == ChartMode.menopause) {
       return MenopausePlaceholderConfig.defaultConfig.placeholderTrackers;
     }
-    return allStandardTrackers.where((t) => t.supportsMode(mode)).toList();
+
+    final standard = allStandardTrackers.where((t) => t.supportsMode(mode));
+
+    if (mode == ChartMode.cycle && isNonBleedingNonPregnantProfile(profile)) {
+      final hormoneTrackers = _buildHormoneTrackers(profile!);
+      return [
+        ...hormoneTrackers,
+        ...standard.where((t) => t.id != 'bleeding_flow'),
+      ];
+    }
+
+    return standard.toList();
+  }
+
+  static List<TrackerDefinition> _buildHormoneTrackers(UserProfile profile) {
+    final rawMethods = <String>[];
+    final seenNormalized = <String>{};
+
+    void addMethod(String? raw) {
+      if (raw == null) return;
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty || trimmed == 'None / Custom') return;
+      final key = _displayHormoneLabel(trimmed).toLowerCase();
+      if (seenNormalized.add(key)) {
+        rawMethods.add(trimmed);
+      }
+    }
+
+    for (final h in profile.hormones) {
+      addMethod(h);
+    }
+    final anchorType = profile.anchor?['type'] as String?;
+    addMethod(anchorType);
+
+    final trackers = <TrackerDefinition>[];
+    final usedIds = <String>{};
+
+    for (int i = 0; i < rawMethods.length; i++) {
+      final raw = rawMethods[i];
+      final label = _displayHormoneLabel(raw);
+      final baseId = 'hormone_${_slugify(label)}';
+      var id = baseId;
+      var suffix = 2;
+      while (!usedIds.add(id)) {
+        id = '${baseId}_$suffix';
+        suffix++;
+      }
+
+      final style = _styleForHormoneMethod(raw, fallbackIndex: i);
+
+      trackers.add(
+        TrackerDefinition(
+          id: id,
+          label: label,
+          shape: style.shape,
+          color: style.color,
+          supportedModes: const {ChartMode.cycle},
+          extractDetail: (log) => _extractHormoneDetail(log, raw, label),
+        ),
+      );
+    }
+
+    return trackers;
+  }
+
+  static String _displayHormoneLabel(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.startsWith('Other: ')) {
+      final custom = trimmed.substring('Other: '.length).trim();
+      if (custom.isNotEmpty) return custom;
+    }
+    return trimmed;
+  }
+
+  static String _slugify(String input) {
+    final lower = input.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_');
+    final stripped = lower.replaceAll(RegExp(r'^_+|_+$'), '');
+    return stripped.isEmpty ? 'entry' : stripped;
+  }
+
+  static ({TrackerSymbolShape shape, Color color}) _styleForHormoneMethod(
+    String raw, {
+    required int fallbackIndex,
+  }) {
+    final lower = raw.toLowerCase();
+    if (lower.contains('pill')) {
+      return (
+        shape: TrackerSymbolShape.hormonePill,
+        color: _hormoneEarthyPalette[0],
+      );
+    }
+    if (lower == 'iud' || lower.contains('iud')) {
+      return (
+        shape: TrackerSymbolShape.hormoneIud,
+        color: _hormoneEarthyPalette[1],
+      );
+    }
+    if (lower.contains('implant') || lower.contains('patch')) {
+      return (
+        shape: TrackerSymbolShape.hormonePatch,
+        color: _hormoneEarthyPalette[2],
+      );
+    }
+    if (lower.contains('gaht') || lower.contains('gender-affirming')) {
+      return (
+        shape: TrackerSymbolShape.hormoneGaht,
+        color: _hormoneEarthyPalette[0],
+      );
+    }
+    if (lower.contains('testosterone')) {
+      return (
+        shape: TrackerSymbolShape.hormoneTestosterone,
+        color: _hormoneEarthyPalette[2],
+      );
+    }
+    if (lower.contains('hrt') || lower.contains('hormone replacement')) {
+      return (
+        shape: TrackerSymbolShape.hormoneHrt,
+        color: _hormoneEarthyPalette[1],
+      );
+    }
+    if (lower.contains('fertility')) {
+      return (
+        shape: TrackerSymbolShape.hormoneFertility,
+        color: _hormoneEarthyPalette[0],
+      );
+    }
+    return (
+      shape: TrackerSymbolShape.hormoneOther,
+      color: _hormoneEarthyPalette[fallbackIndex % _hormoneEarthyPalette.length],
+    );
+  }
+
+  static String? _extractHormoneDetail(
+    DayLog log,
+    String rawMethod,
+    String displayLabel,
+  ) {
+    final rawLower = rawMethod.trim().toLowerCase();
+    final labelLower = displayLabel.trim().toLowerCase();
+
+    bool matches(String candidate) {
+      final c = candidate.trim().toLowerCase();
+      return c == rawLower || c == labelLower;
+    }
+
+    if (log.contraceptionType != null &&
+        log.contraceptionType!.trim().isNotEmpty &&
+        matches(log.contraceptionType!)) {
+      return log.contraceptionType!.trim();
+    }
+
+    for (final entry in log.symptoms.entries) {
+      if (matches(entry.key)) {
+        return entry.value.trim().isNotEmpty
+            ? entry.value.trim()
+            : displayLabel;
+      }
+    }
+
+    for (final cs in log.customSymptoms) {
+      if (matches(cs.name)) {
+        return cs.detail.trim().isNotEmpty ? cs.detail.trim() : cs.name;
+      }
+    }
+
+    return null;
   }
 }
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../theme/colors.dart';
+import '../../models/cycle_type.dart';
 import '../../models/day_log.dart';
 import '../../services/storage_service.dart';
 import '../common/components.dart';
@@ -8,8 +9,14 @@ import 'package:circa_app/utils/app_clock.dart';
 class SymptomsSubScreen extends StatefulWidget {
   final DayLog draft;
   final String? preSelected;
+  final StorageService? storage;
 
-  const SymptomsSubScreen({super.key, required this.draft, this.preSelected});
+  const SymptomsSubScreen({
+    super.key,
+    required this.draft,
+    this.preSelected,
+    this.storage,
+  });
 
   /// Maps home-screen chip labels to the canonical symptom key used in
   /// [_standardSymptoms] (or the special token `_bleeding_flow` for the
@@ -35,6 +42,16 @@ class _SymptomsSubScreenState extends State<SymptomsSubScreen> {
   bool _flowExpanded = false;
   bool _dischargeExpanded = false;
   final Map<String, bool> _symptomExpanded = {};
+
+  StorageService get _activeStorage => widget.storage ?? storageService;
+
+  bool get _isNonBleedingNonPregnant {
+    final profile = _activeStorage.profile;
+    return profile != null &&
+        profile.cycleType == CycleType.noPeriods &&
+        !profile.isPregnant &&
+        profile.pregnancyOutcome == null;
+  }
 
   final Map<String, List<String>> _standardSymptoms = {
     'Cramps': ['Mild', 'Moderate', 'Severe'],
@@ -63,9 +80,10 @@ class _SymptomsSubScreenState extends State<SymptomsSubScreen> {
       _log = _log.copyWith(notes: _notesController.text);
     });
 
-    _flowExpanded = _log.bleedingFlowLevel != null;
+    _flowExpanded = !_isNonBleedingNonPregnant && _log.bleedingFlowLevel != null;
     _dischargeExpanded = _log.dischargeAmount != null;
     for (final key in _log.symptoms.keys) {
+      if (_isNonBleedingNonPregnant && key == 'Feeding') continue;
       _symptomExpanded[key] = true;
     }
 
@@ -74,7 +92,10 @@ class _SymptomsSubScreenState extends State<SymptomsSubScreen> {
       final raw = widget.preSelected!;
       final key = SymptomsSubScreen.chipLabelToKey[raw] ?? raw;
 
-      if (key == '_bleeding_flow') {
+      if (_isNonBleedingNonPregnant &&
+          (key == '_bleeding_flow' || key == 'Feeding')) {
+        // Hidden for non-bleeding, non-pregnant users.
+      } else if (key == '_bleeding_flow') {
         _flowExpanded = true;
       } else if (_standardSymptoms.containsKey(key)) {
         _symptomExpanded[key] = true;
@@ -129,7 +150,7 @@ class _SymptomsSubScreenState extends State<SymptomsSubScreen> {
 
     // Idempotently commit the shared draft
     final toSave = _log.copyWith(loggedAt: AppClock.now());
-    await storageService.saveLog(toSave);
+    await _activeStorage.saveLog(toSave);
 
     messenger.showSnackBar(
       const SnackBar(
@@ -205,16 +226,17 @@ class _SymptomsSubScreenState extends State<SymptomsSubScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-              _buildSymptomToggle(
-                "Bleeding flow",
-                _flowExpanded,
-                (val) => setState(() {
-                  _flowExpanded = val;
-                  if (!val) _log = _log.copyWith(bleedingFlowLevel: null, bleedingFlowColour: null);
-                }),
-                _log.bleedingFlowLevel != null ? "${_log.bleedingFlowLevel}" : null,
-                _buildFlowDetails(),
-              ),
+              if (!_isNonBleedingNonPregnant)
+                _buildSymptomToggle(
+                  "Bleeding flow",
+                  _flowExpanded,
+                  (val) => setState(() {
+                    _flowExpanded = val;
+                    if (!val) _log = _log.copyWith(bleedingFlowLevel: null, bleedingFlowColour: null);
+                  }),
+                  _log.bleedingFlowLevel != null ? "${_log.bleedingFlowLevel}" : null,
+                  _buildFlowDetails(),
+                ),
               
               _buildSymptomToggle(
                 "Discharge",
@@ -227,7 +249,9 @@ class _SymptomsSubScreenState extends State<SymptomsSubScreen> {
                 _buildDischargeDetails(),
               ),
 
-              ..._standardSymptoms.entries.map((e) {
+              ..._standardSymptoms.entries
+                  .where((e) => !(_isNonBleedingNonPregnant && e.key == 'Feeding'))
+                  .map((e) {
                 final name = e.key;
                 final opts = e.value;
                 final isExpanded = _symptomExpanded[name] ?? false;
