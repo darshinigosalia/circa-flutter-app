@@ -278,6 +278,12 @@ void main() {
       expect(find.text("UPCOMING"), findsOneWidget);
       expect(find.text("Track"), findsOneWidget);
       expect(find.text("Charts"), findsOneWidget);
+      expect(find.text("Cramps"), findsNothing);
+      expect(find.text("Fatigue"), findsNothing);
+      expect(find.text("Headaches"), findsNothing);
+      expect(find.text("Bloating"), findsNothing);
+      expect(find.text("Mood changes"), findsNothing);
+      expect(find.text("Breast tenderness"), findsNothing);
     });
 
     testWidgets('tapping Period started and confirming clears flag and transitions to CycleHomeScreen', (tester) async {

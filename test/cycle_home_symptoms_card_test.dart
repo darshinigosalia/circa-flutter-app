@@ -56,7 +56,7 @@ void main() {
 
     expect(find.text('SYMPTOMS'), findsOneWidget);
     expect(find.text('NOTHING LOGGED YET'), findsOneWidget);
-    expect(find.text('Tap to note how today felt — energy, mood, cramps, anything.'), findsOneWidget);
+    expect(find.text('Tap to note how today felt: energy, mood, cramps, anything.'), findsOneWidget);
     expect(find.byIcon(Icons.spa_outlined), findsOneWidget);
     expect(find.byIcon(Icons.add), findsOneWidget);
   });

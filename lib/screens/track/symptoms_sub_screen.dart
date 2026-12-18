@@ -146,20 +146,11 @@ class _SymptomsSubScreenState extends State<SymptomsSubScreen> {
 
   Future<void> _saveAndPop() async {
     final nav = Navigator.of(context);
-    final messenger = ScaffoldMessenger.of(context);
 
     // Idempotently commit the shared draft
     final toSave = _log.copyWith(loggedAt: AppClock.now());
     await _activeStorage.saveLog(toSave);
 
-    messenger.showSnackBar(
-      const SnackBar(
-        content: Text("Saved ✓", style: TextStyle(fontWeight: FontWeight.w600)),
-        backgroundColor: CircaColors.ink,
-        duration: Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
     nav.pop(_log);
   }
 

@@ -955,7 +955,7 @@ class _CycleHomeScreenState extends State<CycleHomeScreen> with RouteAware, Sing
               ),
               const SizedBox(height: 14),
               Text(
-                "Tap to note how today felt — energy, mood, cramps, anything.",
+                "Tap to note how today felt: energy, mood, cramps, anything.",
                 style: CircaColors.helpText.copyWith(
                   fontSize: 14,
                   color: CircaColors.muted,

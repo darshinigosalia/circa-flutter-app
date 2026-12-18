@@ -22,14 +22,6 @@ class RecoveryHomeScreen extends StatefulWidget {
 }
 
 class _RecoveryHomeScreenState extends State<RecoveryHomeScreen> {
-  final List<String> _quickLogSymptoms = [
-    'Mood',
-    'Bleeding',
-    'Cramps',
-    'Sleep',
-    'Energy'
-  ];
-
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -39,6 +31,7 @@ class _RecoveryHomeScreenState extends State<RecoveryHomeScreen> {
         if (profile == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
 
         final today = AppClock.now();
+        final displaySymptoms = profile.symptomsToTrack.take(6).toList();
 
         return Scaffold(
           backgroundColor: CircaColors.bg,
@@ -94,7 +87,7 @@ class _RecoveryHomeScreenState extends State<RecoveryHomeScreen> {
                         spacing: 8,
                         runSpacing: 12,
                         children: [
-                          ..._quickLogSymptoms.map((symptom) => _buildSymptomChip(symptom)),
+                          ...displaySymptoms.map((symptom) => _buildSymptomChip(symptom)),
                           _buildAddMoreChip(),
                         ],
                       ),

@@ -5,9 +5,12 @@ import 'package:circa_app/models/cycle_type.dart';
 import 'package:circa_app/models/day_log.dart';
 import 'package:circa_app/models/medication.dart';
 import 'package:circa_app/models/onboarding_data.dart';
+import 'package:circa_app/models/pregnancy_outcome.dart';
 import 'package:circa_app/models/user_profile.dart';
 import 'package:circa_app/screens/common/horizontal_date_strip.dart';
 import 'package:circa_app/screens/home/home_tracking_screen.dart';
+import 'package:circa_app/screens/home/postpartum_home_screen.dart';
+import 'package:circa_app/screens/home/recovery_home_screen.dart';
 import 'package:circa_app/screens/track/symptoms_sub_screen.dart';
 import 'package:circa_app/screens/track/track_hub_screen.dart';
 import 'package:circa_app/screens/track/track_month_calendar.dart';
@@ -132,7 +135,7 @@ void main() {
     await tester.tap(find.widgetWithIcon(IconButton, Icons.check));
     await tester.pumpAndSettle();
 
-    expect(find.text('Saved ✓'), findsOneWidget);
+    expect(find.text('Saved ✓'), findsNothing);
     expect(find.byType(HomeTrackingScreen), findsOneWidget);
     expect(find.text('LOGGED TODAY'), findsOneWidget);
     expect(find.text('Took pill this morning'), findsOneWidget);
@@ -263,7 +266,7 @@ void main() {
     await tester.tap(find.text('Save log'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Saved ✓'), findsOneWidget);
+    expect(find.text('Saved ✓'), findsNothing);
     expect(find.byType(HomeTrackingScreen), findsOneWidget);
     final savedAug10 = storage.getLogForDate(DateTime(2026, 8, 10));
     expect(savedAug10, isNotNull);
@@ -414,6 +417,59 @@ void main() {
     expect(find.text('Headaches'), findsNothing);
     expect(find.text('Bloating'), findsNothing);
     expect(find.text('Breast tenderness'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('PostpartumHomeScreen shows no default symptom chips when symptomsToTrack is empty',
+      (WidgetTester tester) async {
+    AppClock.setFixedTime(DateTime(2026, 9, 15, 10, 0));
+
+    await storage.saveProfile(UserProfile(
+      cycleType: CycleType.noPeriods,
+      showFertility: false,
+      pregnancyOutcome: PregnancyOutcome.postpartum,
+      recoveryStartedAt: DateTime(2026, 9, 10),
+      symptomsToTrack: const [],
+    ));
+
+    await tester.pumpWidget(MaterialApp(home: PostpartumHomeScreen(storage: storage)));
+    await tester.pumpAndSettle();
+
+    expect(find.text("TODAY'S GENTLE CHECK-IN"), findsOneWidget);
+    expect(find.text('+ More'), findsOneWidget);
+    expect(find.text('Lochia (bleeding)'), findsNothing);
+    expect(find.text('Mood'), findsNothing);
+    expect(find.text('Sleep'), findsNothing);
+    expect(find.text('Pain'), findsNothing);
+    expect(find.text('Energy'), findsNothing);
+    expect(find.text('Feeding'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('RecoveryHomeScreen shows no default symptom chips when symptomsToTrack is empty',
+      (WidgetTester tester) async {
+    AppClock.setFixedTime(DateTime(2026, 9, 15, 10, 0));
+
+    await storage.saveProfile(UserProfile(
+      cycleType: CycleType.noPeriods,
+      showFertility: false,
+      pregnancyOutcome: PregnancyOutcome.recovery,
+      recoveryStartedAt: DateTime(2026, 9, 10),
+      symptomsToTrack: const [],
+    ));
+
+    await tester.pumpWidget(MaterialApp(home: RecoveryHomeScreen(storage: storage)));
+    await tester.pumpAndSettle();
+
+    expect(find.text("IF YOU'D LIKE TO LOG SOMETHING"), findsOneWidget);
+    expect(find.text('+ More'), findsOneWidget);
+    expect(find.text('Mood'), findsNothing);
+    expect(find.text('Bleeding'), findsNothing);
+    expect(find.text('Cramps'), findsNothing);
+    expect(find.text('Sleep'), findsNothing);
+    expect(find.text('Energy'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
   });

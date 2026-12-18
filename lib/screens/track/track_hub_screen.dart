@@ -349,14 +349,6 @@ class _TrackHubScreenState extends State<TrackHubScreen> {
     );
     await widget.storage.saveLog(toSave);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text("Saved ✓", style: TextStyle(fontWeight: FontWeight.w600)),
-        backgroundColor: CircaColors.ink,
-        duration: Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => resolveHome(widget.storage.profile, widget.storage)),
       (route) => false,
@@ -662,7 +654,7 @@ class _TrackHubScreenState extends State<TrackHubScreen> {
                         Text(title, style: CircaColors.title),
                         const SizedBox(height: 20),
                         
-                        // Period Buttons — shown only for personas who bleed
+                        // Period Buttons: shown only for personas who bleed
                         if (!isSimplified && showPeriodButtons) _buildPeriodButtons(),
                         if (!isSimplified && showPeriodButtons) const SizedBox(height: 16),
                         

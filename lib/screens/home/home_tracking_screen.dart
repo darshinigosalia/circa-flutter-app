@@ -378,7 +378,7 @@ class _HomeTrackingScreenState extends State<HomeTrackingScreen> with RouteAware
                             child: Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 4),
                               child: Text(
-                                "Using the default interval — you can change this anytime in Settings.",
+                                "Using the default interval. You can change this anytime in Settings.",
                                 style: CircaColors.helpText.copyWith(fontSize: 13, color: CircaColors.muted),
                               ),
                             ),

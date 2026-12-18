@@ -228,7 +228,7 @@ class CycleMath {
             : "Mid-cycle phase.",
       );
     } else if (dayInCycle > cycleLengthInDays) {
-      return PhaseInfo("Luteal", "Period expected — log when it starts.");
+      return PhaseInfo("Luteal", "Period expected. Log when it starts.");
     } else {
       return PhaseInfo("Luteal", "Winding down toward your next period.");
     }

@@ -424,7 +424,7 @@ void main() {
     expect(find.text('CYCLE DAY 1'), findsNothing);
     expect(find.text('Luteal phase'), findsOneWidget);
     expect(find.text('Menstrual phase'), findsNothing);
-    expect(find.text('Period expected — log when it starts.'), findsOneWidget);
+    expect(find.text('Period expected. Log when it starts.'), findsOneWidget);
     expect(find.text('NEXT PERIOD'), findsOneWidget);
     expect(find.text('FERTILE DAYS'), findsOneWidget);
 

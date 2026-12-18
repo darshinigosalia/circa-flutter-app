@@ -22,15 +22,6 @@ class PostpartumHomeScreen extends StatefulWidget {
 }
 
 class _PostpartumHomeScreenState extends State<PostpartumHomeScreen> {
-  final List<String> _quickLogSymptoms = [
-    'Lochia (bleeding)',
-    'Mood',
-    'Sleep',
-    'Pain',
-    'Energy',
-    'Feeding'
-  ];
-
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -40,6 +31,7 @@ class _PostpartumHomeScreenState extends State<PostpartumHomeScreen> {
         if (profile == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
 
         final today = AppClock.now();
+        final displaySymptoms = profile.symptomsToTrack.take(6).toList();
 
         return Scaffold(
           backgroundColor: CircaColors.bg,
@@ -95,7 +87,7 @@ class _PostpartumHomeScreenState extends State<PostpartumHomeScreen> {
                         spacing: 8,
                         runSpacing: 12,
                         children: [
-                          ..._quickLogSymptoms.map((symptom) => _buildSymptomChip(symptom)),
+                          ...displaySymptoms.map((symptom) => _buildSymptomChip(symptom)),
                           _buildAddMoreChip(),
                         ],
                       ),

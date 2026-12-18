@@ -315,7 +315,7 @@ void main() {
 
       final latePhase = CycleMath.getPhase(35, 28, 4, isRecordedPeriodDay: false, hasShorterPeriodEnded: true);
       expect(latePhase.name, 'Luteal');
-      expect(latePhase.note, 'Period expected — log when it starts.');
+      expect(latePhase.note, 'Period expected. Log when it starts.');
     });
 
     test('getPeriodStarts groups bleeding (Light/Medium/Heavy) within 14 days and starts new cycle at >= 15 days', () {

@@ -29,14 +29,6 @@ class UnknownPeriodHomeScreen extends StatefulWidget {
 class _UnknownPeriodHomeScreenState extends State<UnknownPeriodHomeScreen> {
   static const int _virtualCenterIndex = HorizontalDateStrip.defaultVirtualCenterIndex;
   static const int _virtualTotalDays = HorizontalDateStrip.defaultVirtualTotalDays;
-  static const List<String> _defaultQuickLogSymptoms = [
-    'Cramps',
-    'Fatigue',
-    'Headaches',
-    'Bloating',
-    'Mood changes',
-    'Breast tenderness',
-  ];
 
   late DateTime _anchorDate;
   late DateTime _focusedDate;
@@ -306,11 +298,7 @@ class _UnknownPeriodHomeScreenState extends State<UnknownPeriodHomeScreen> {
         final isToday = focusedDate.isAtSameMomentAs(today);
         final allLogs = widget.storage.getAllLogs();
 
-        final displaySymptoms = (profile.symptomsToTrack.isNotEmpty
-                ? profile.symptomsToTrack
-                : _defaultQuickLogSymptoms)
-            .take(6)
-            .toList();
+        final displaySymptoms = profile.symptomsToTrack.take(6).toList();
 
         // --- Schedule Logic ---
         final allMeds = widget.storage.getAllMedications();
