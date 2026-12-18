@@ -4,11 +4,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:circa_app/models/cycle_type.dart';
 import 'package:circa_app/models/day_log.dart';
+import 'package:circa_app/models/pregnancy_outcome.dart';
 import 'package:circa_app/models/user_profile.dart';
+import 'package:circa_app/screens/common/components.dart';
 import 'package:circa_app/screens/onboarding/date_entry_screen.dart';
 import 'package:circa_app/screens/settings/settings_screen.dart';
 import 'package:circa_app/screens/track/med_track_screen.dart';
 import 'package:circa_app/services/storage_service.dart';
+import 'package:circa_app/theme/colors.dart';
 
 void main() {
   late Directory tempDir;
@@ -315,5 +318,150 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(MedTrackScreen), findsOneWidget);
+  });
+
+  testWidgets('Pregnancy ending options show only after toggling Pregnancy tracking OFF from an ON state, text-only, with soft confirmation', (tester) async {
+    // 1. When isPregnant is false (Pregnancy tracking OFF), options are hidden
+    await tester.pumpWidget(MaterialApp(
+      home: SettingsScreen(storage: storage),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Baby arrived'), findsNothing);
+    expect(find.text("I'm no longer pregnant"), findsNothing);
+
+    // 2. When isPregnant is true (Pregnancy tracking starts ON), options remain hidden until toggled OFF
+    await tester.runAsync(() => storage.saveProfile(
+      UserProfile(
+        cycleType: CycleType.noPeriods,
+        isPregnant: true,
+        lastPeriod: DateTime(2026, 6, 1),
+        showFertility: false,
+      ),
+    ));
+
+    await tester.pumpWidget(MaterialApp(
+      home: SettingsScreen(storage: storage),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Baby arrived'), findsNothing);
+    expect(find.text("I'm no longer pregnant"), findsNothing);
+
+    // Toggling Pregnancy tracking OFF reveals both text-only cards
+    final pregRow = find.ancestor(
+      of: find.text('Pregnancy tracking'),
+      matching: find.byType(Row),
+    );
+    final pregSwitch = find.descendant(of: pregRow.first, matching: find.byType(Switch));
+    await tester.ensureVisible(pregSwitch);
+    await tester.tap(pregSwitch);
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Baby arrived'));
+    expect(find.text('Baby arrived'), findsOneWidget);
+    expect(find.text('Move into gentle postpartum tracking'), findsOneWidget);
+    expect(find.text("I'm no longer pregnant"), findsOneWidget);
+    expect(find.text("We'll switch to a calm recovery mode, at your pace"), findsOneWidget);
+
+    // No leading icons on either card (only trailing chevron)
+    expect(find.byIcon(Icons.child_care), findsNothing);
+    expect(find.byIcon(Icons.favorite_border), findsNothing);
+    final cards = find.byType(CircaChoiceCard);
+    expect(cards, findsNWidgets(2));
+    for (final cardFinder in [cards.at(0), cards.at(1)]) {
+      expect(find.descendant(of: cardFinder, matching: find.byType(Icon)), findsOneWidget);
+      expect(
+        find.descendant(of: cardFinder, matching: find.byIcon(Icons.chevron_right_rounded)),
+        findsOneWidget,
+      );
+    }
+
+    // Toggling back ON hides them again
+    await tester.ensureVisible(pregSwitch);
+    await tester.tap(pregSwitch);
+    await tester.pumpAndSettle();
+    expect(find.text('Baby arrived'), findsNothing);
+    expect(find.text("I'm no longer pregnant"), findsNothing);
+
+    // Toggle OFF again to test confirmation flow
+    await tester.tap(pregSwitch);
+    await tester.pumpAndSettle();
+    expect(find.text('Baby arrived'), findsOneWidget);
+    expect(find.text("I'm no longer pregnant"), findsOneWidget);
+
+    // Tapping "Baby arrived" opens calm confirmation dialog; Cancel keeps pregnancy active
+    await tester.ensureVisible(find.text('Baby arrived'));
+    await tester.tap(find.text('Baby arrived'));
+    await tester.pumpAndSettle();
+
+    final dialog = tester.widget<AlertDialog>(find.byType(AlertDialog));
+    expect(dialog.backgroundColor, CircaColors.warmCream);
+    expect(find.text('Switch to postpartum tracking?'), findsOneWidget);
+    expect(find.textContaining('past logs will remain safe and untouched'), findsOneWidget);
+
+    final confirmBtn = tester.widget<ElevatedButton>(
+      find.widgetWithText(ElevatedButton, 'Confirm'),
+    );
+    expect(
+      confirmBtn.style?.backgroundColor?.resolve({}),
+      CircaColors.brandSage,
+    );
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(storage.profile?.isPregnant, isTrue);
+    expect(storage.profile?.pregnancyOutcome, isNull);
+
+    // Confirming "I'm no longer pregnant" switches to recovery mode
+    await tester.ensureVisible(find.text("I'm no longer pregnant"));
+    await tester.tap(find.text("I'm no longer pregnant"));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Switch to recovery mode?'), findsOneWidget);
+    expect(find.textContaining('past logs will remain safe and untouched'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Confirm'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(storage.profile?.isPregnant, isFalse);
+    expect(storage.profile?.pregnancyOutcome, PregnancyOutcome.recovery);
+  });
+
+  testWidgets('Confirming Baby arrived switches profile to postpartum mode', (tester) async {
+    await tester.runAsync(() => storage.saveProfile(
+      UserProfile(
+        cycleType: CycleType.noPeriods,
+        isPregnant: true,
+        lastPeriod: DateTime(2026, 6, 1),
+        showFertility: false,
+      ),
+    ));
+
+    await tester.pumpWidget(MaterialApp(
+      home: SettingsScreen(storage: storage),
+    ));
+    await tester.pumpAndSettle();
+
+    final pregRow = find.ancestor(
+      of: find.text('Pregnancy tracking'),
+      matching: find.byType(Row),
+    );
+    final pregSwitch = find.descendant(of: pregRow.first, matching: find.byType(Switch));
+    await tester.ensureVisible(pregSwitch);
+    await tester.tap(pregSwitch);
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Baby arrived'));
+    await tester.tap(find.text('Baby arrived'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Confirm'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(storage.profile?.isPregnant, isFalse);
+    expect(storage.profile?.pregnancyOutcome, PregnancyOutcome.postpartum);
   });
 }

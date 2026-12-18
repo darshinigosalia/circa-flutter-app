@@ -66,7 +66,6 @@ class TrackForkScreen extends StatelessWidget {
               ),
               const SizedBox(height: 32),
               CircaChoiceCard(
-                icon: Icons.event_repeat_outlined,
                 title: "I have a menstrual cycle",
                 subtitle: "I have a monthly bleed I'd like to follow (even if it is irregular)",
                 onTap: () {
@@ -78,7 +77,6 @@ class TrackForkScreen extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               CircaChoiceCard(
-                icon: Icons.eco_outlined,
                 title: "I don't currently have a period",
                 subtitle: "Pregnancy, hormones, menopause, or no bleed right now",
                 onTap: () {

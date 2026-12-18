@@ -17,6 +17,7 @@ class UserProfile {
   final List<String> symptomsToTrack;
   final bool trackMeds;
   final PregnancyOutcome? pregnancyOutcome;
+  final DateTime? recoveryStartedAt;
 
   UserProfile({
     required this.cycleType,
@@ -30,6 +31,7 @@ class UserProfile {
     this.symptomsToTrack = const [],
     this.trackMeds = false,
     this.pregnancyOutcome,
+    this.recoveryStartedAt,
   });
 
   Map<String, dynamic> toJson() {
@@ -45,6 +47,7 @@ class UserProfile {
       'symptomsToTrack': symptomsToTrack,
       'trackMeds': trackMeds,
       'pregnancyOutcome': pregnancyOutcome?.name,
+      'recoveryStartedAt': recoveryStartedAt?.toIso8601String(),
     };
   }
 
@@ -61,6 +64,7 @@ class UserProfile {
       symptomsToTrack: List<String>.from(json['symptomsToTrack'] ?? []),
       trackMeds: json['trackMeds'] ?? false,
       pregnancyOutcome: _parsePregnancyOutcome(json['pregnancyOutcome']),
+      recoveryStartedAt: json['recoveryStartedAt'] != null ? DateTime.parse(json['recoveryStartedAt']) : null,
     );
   }
 
@@ -84,6 +88,7 @@ class UserProfile {
     List<String>? symptomsToTrack,
     bool? trackMeds,
     Object? pregnancyOutcome = _sentinel,
+    Object? recoveryStartedAt = _sentinel,
   }) {
     return UserProfile(
       cycleType: cycleType ?? this.cycleType,
@@ -97,6 +102,7 @@ class UserProfile {
       symptomsToTrack: symptomsToTrack ?? this.symptomsToTrack,
       trackMeds: trackMeds ?? this.trackMeds,
       pregnancyOutcome: pregnancyOutcome == _sentinel ? this.pregnancyOutcome : (pregnancyOutcome as PregnancyOutcome?),
+      recoveryStartedAt: recoveryStartedAt == _sentinel ? this.recoveryStartedAt : (recoveryStartedAt as DateTime?),
     );
   }
 }

@@ -8,7 +8,7 @@ import 'package:circa_app/screens/onboarding/pregnancy_question_screen.dart';
 import 'package:circa_app/theme/colors.dart';
 
 void main() {
-  testWidgets('PregnancyQuestionScreen renders warm cream background, custom geometric icons, and aligned cards',
+  testWidgets('PregnancyQuestionScreen renders warm cream background, no choice card symbols, and aligned cards',
       (WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -31,16 +31,19 @@ void main() {
     expect(cards, findsNWidgets(2));
 
     for (final cardFinder in [cards.at(0), cards.at(1)]) {
-      // Custom geometric icon rendered inside 48x48 badge
+      // No custom geometric icon or symbol badge inside cards
       expect(
         find.descendant(of: cardFinder, matching: find.byType(CustomPaint)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: cardFinder, matching: find.byType(Icon)),
         findsOneWidget,
       );
-      final badgeFinder = find.descendant(
-        of: find.descendant(of: cardFinder, matching: find.byType(Row)),
-        matching: find.byType(Container),
+      expect(
+        find.descendant(of: cardFinder, matching: find.byIcon(Icons.chevron_right_rounded)),
+        findsOneWidget,
       );
-      expect(tester.getSize(badgeFinder), const Size(48, 48));
 
       final row = tester.widget<Row>(
         find.descendant(of: cardFinder, matching: find.byType(Row)),

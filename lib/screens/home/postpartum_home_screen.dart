@@ -9,6 +9,7 @@ import '../track/track_hub_screen.dart';
 import '../track/symptoms_sub_screen.dart';
 import '../charts/charts_screen.dart';
 import '../common/circa_drawer.dart';
+import 'recovery_check_in_card.dart';
 import 'package:circa_app/utils/app_clock.dart';
 
 class PostpartumHomeScreen extends StatefulWidget {
@@ -100,6 +101,10 @@ class _PostpartumHomeScreenState extends State<PostpartumHomeScreen> {
                       ),
                       const SizedBox(height: 32),
                       
+                      if (shouldShowRecoveryCheckIn(profile, today)) ...[
+                        RecoveryCheckInCard(storage: widget.storage, profile: profile),
+                        const SizedBox(height: 24),
+                      ],
                       // Note card
                       Container(
                         width: double.infinity,
@@ -192,7 +197,18 @@ class _PostpartumHomeScreenState extends State<PostpartumHomeScreen> {
           onPressed: () => Scaffold.of(context).openDrawer(),
         ),
       ),
-      title: const CircaLogo(size: 17),
+      title: const CircaHeaderLockup(
+        title: "circa",
+        logoSize: 20,
+        angle: 0,
+        logoColor: CircaColors.brandSage,
+        textStyle: TextStyle(
+          fontSize: 19,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.19,
+          color: CircaColors.brandSage,
+        ),
+      ),
       actions: const [
         SizedBox(width: 48),
       ],

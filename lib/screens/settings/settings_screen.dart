@@ -173,10 +173,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _setPostpartum() async {
     final profile = widget.storage.profile;
     if (profile == null) return;
-    await widget.storage.saveProfile(profile.copyWith(pregnancyOutcome: PregnancyOutcome.postpartum, isPregnant: false));
+    await widget.storage.saveProfile(
+      profile.copyWith(
+        pregnancyOutcome: PregnancyOutcome.postpartum,
+        isPregnant: false,
+        recoveryStartedAt: AppClock.now(),
+      ),
+    );
     if (mounted) {
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => resolveHome(widget.storage.profile)),
+        MaterialPageRoute(builder: (_) => resolveHome(widget.storage.profile, widget.storage)),
         (route) => false,
       );
     }
@@ -185,36 +191,86 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _setRecovery() async {
     final profile = widget.storage.profile;
     if (profile == null) return;
-    await widget.storage.saveProfile(profile.copyWith(pregnancyOutcome: PregnancyOutcome.recovery, isPregnant: false));
+    await widget.storage.saveProfile(
+      profile.copyWith(
+        pregnancyOutcome: PregnancyOutcome.recovery,
+        isPregnant: false,
+        recoveryStartedAt: AppClock.now(),
+      ),
+    );
     if (mounted) {
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => resolveHome(widget.storage.profile)),
+        MaterialPageRoute(builder: (_) => resolveHome(widget.storage.profile, widget.storage)),
         (route) => false,
       );
+    }
+  }
+
+  Future<void> _confirmEndPregnancy({required bool isPostpartum}) async {
+    final title = isPostpartum ? "Switch to postpartum tracking?" : "Switch to recovery mode?";
+    final body = isPostpartum
+        ? "This will switch your dashboard to gentle postpartum tracking. All of your past logs will remain safe and untouched."
+        : "This will switch your dashboard to a calm recovery mode, at your pace. All of your past logs will remain safe and untouched.";
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          backgroundColor: CircaColors.warmCream,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text(
+            title,
+            style: const TextStyle(fontWeight: FontWeight.w600, color: CircaColors.ink),
+          ),
+          content: Text(
+            body,
+            style: const TextStyle(color: CircaColors.muted, height: 1.45),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text("Cancel", style: TextStyle(color: CircaColors.muted)),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: CircaColors.brandSage,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              child: const Text("Confirm", style: TextStyle(fontWeight: FontWeight.w600)),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed == true) {
+      if (isPostpartum) {
+        _setPostpartum();
+      } else {
+        _setRecovery();
+      }
     }
   }
 
   void _resumeCycleTracking() async {
     final profile = widget.storage.profile;
     if (profile == null) return;
-    
-    final updated = UserProfile(
-      cycleType: profile.cycleType,
-      lastPeriod: profile.lastPeriod,
-      cycleLengthInDays: profile.cycleLengthInDays,
-      showFertility: profile.showFertility,
+
+    final updated = profile.copyWith(
+      cycleType: CycleType.periods,
       isPregnant: false,
-      hormones: profile.hormones,
-      anchor: profile.anchor,
-      symptomsToTrack: profile.symptomsToTrack,
-      trackMeds: profile.trackMeds,
       pregnancyOutcome: null,
+      recoveryStartedAt: null,
+      showFertility: false,
     );
-    
+
     await widget.storage.saveProfile(updated);
     if (mounted) {
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => resolveHome(widget.storage.profile)),
+        MaterialPageRoute(builder: (_) => resolveHome(widget.storage.profile, widget.storage)),
         (route) => false,
       );
     }
@@ -924,7 +980,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (isPostpartumOrRecovery) {
       return Column(
         children: [
-          _buildActionRow("Resume cycle tracking", _resumeCycleTracking),
+          _buildToggleRow("Resume period tracking", false, (v) {
+            if (v) _resumeCycleTracking();
+          }),
           _buildToggleRow("Pregnancy tracking", _isPregnantMode, (v) {
             setState(() => _isPregnantMode = v);
           }),
@@ -945,17 +1003,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           if (_endPregnancyToggled) ...[
             const SizedBox(height: 8),
             CircaChoiceCard(
-              icon: Icons.child_care,
-              title: "My baby arrived!",
-              subtitle: "Congratulations. We'll move you into gentle postpartum tracking",
-              onTap: _setPostpartum,
+              title: "Baby arrived",
+              subtitle: "Move into gentle postpartum tracking",
+              onTap: () => _confirmEndPregnancy(isPostpartum: true),
             ),
             const SizedBox(height: 12),
             CircaChoiceCard(
-              icon: Icons.favorite_border,
               title: "I'm no longer pregnant",
               subtitle: "We'll switch to a calm recovery mode, at your pace",
-              onTap: _setRecovery,
+              onTap: () => _confirmEndPregnancy(isPostpartum: false),
             ),
             const SizedBox(height: 8),
           ],

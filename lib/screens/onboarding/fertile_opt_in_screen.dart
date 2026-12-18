@@ -66,14 +66,12 @@ class FertileOptInScreen extends StatelessWidget {
               ),
               const SizedBox(height: 32),
               CircaChoiceCard(
-                icon: Icons.spa_outlined, // Botanical placeholder
                 title: "Yes, show my fertile window",
                 subtitle: "Predict ovulation and fertile days on my calendar",
                 onTap: () => _completeOnboarding(context, data.copyWith(showFertility: true)),
               ),
               const SizedBox(height: 16),
               CircaChoiceCard(
-                icon: Icons.grass_outlined, // Botanical placeholder
                 title: "No, keep it simple",
                 subtitle: "Just track my period and symptoms",
                 onTap: () => _completeOnboarding(context, data.copyWith(showFertility: false)),

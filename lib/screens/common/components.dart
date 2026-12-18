@@ -93,7 +93,7 @@ class CircaChoiceCard extends StatefulWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
-  }) : assert(icon != null || iconWidget != null, 'Provide either icon or iconWidget');
+  });
 
   @override
   State<CircaChoiceCard> createState() => _CircaChoiceCardState();
@@ -134,22 +134,24 @@ class _CircaChoiceCardState extends State<CircaChoiceCard> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: CircaColors.accentSoft,
-                    borderRadius: BorderRadius.circular(14),
+                if (widget.iconWidget != null || widget.icon != null) ...[
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: CircaColors.accentSoft,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    alignment: Alignment.center,
+                    child: widget.iconWidget ??
+                        Icon(
+                          widget.icon,
+                          color: CircaColors.brandSage,
+                          size: 24,
+                        ),
                   ),
-                  alignment: Alignment.center,
-                  child: widget.iconWidget ??
-                      Icon(
-                        widget.icon,
-                        color: CircaColors.brandSage,
-                        size: 24,
-                      ),
-                ),
-                const SizedBox(width: 16),
+                  const SizedBox(width: 16),
+                ],
                 Expanded(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,

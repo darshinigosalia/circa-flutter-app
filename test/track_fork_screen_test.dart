@@ -8,7 +8,7 @@ import 'package:circa_app/screens/onboarding/track_fork_screen.dart';
 import 'package:circa_app/theme/colors.dart';
 
 void main() {
-  testWidgets('TrackForkScreen uses warm cream background, gender-neutral icons, and aligned layout',
+  testWidgets('TrackForkScreen uses warm cream background, no choice card symbols, and aligned layout',
       (WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -29,25 +29,21 @@ void main() {
       findsOneWidget,
     );
 
-    // Gender-neutral icons (no droplet)
+    // No choice card symbols
     expect(find.byIcon(Icons.water_drop_outlined), findsNothing);
-    expect(find.byIcon(Icons.event_repeat_outlined), findsOneWidget);
-    expect(find.byIcon(Icons.eco_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.event_repeat_outlined), findsNothing);
+    expect(find.byIcon(Icons.eco_outlined), findsNothing);
 
     // Both choice cards present
     final cards = find.byType(CircaChoiceCard);
     expect(cards, findsNWidgets(2));
 
-    // Verify icon styling & row alignment inside both cards
-    final cycleIcon = tester.widget<Icon>(find.byIcon(Icons.event_repeat_outlined));
-    expect(cycleIcon.color, CircaColors.brandSage);
-    expect(cycleIcon.size, 24);
-
-    final noPeriodIcon = tester.widget<Icon>(find.byIcon(Icons.eco_outlined));
-    expect(noPeriodIcon.color, CircaColors.brandSage);
-    expect(noPeriodIcon.size, 24);
-
     for (final cardFinder in [cards.at(0), cards.at(1)]) {
+      expect(find.descendant(of: cardFinder, matching: find.byIcon(Icons.event_repeat_outlined)), findsNothing);
+      expect(find.descendant(of: cardFinder, matching: find.byIcon(Icons.eco_outlined)), findsNothing);
+      // Only the trailing chevron icon should be inside each card
+      expect(find.descendant(of: cardFinder, matching: find.byType(Icon)), findsOneWidget);
+      expect(find.descendant(of: cardFinder, matching: find.byIcon(Icons.chevron_right_rounded)), findsOneWidget);
       final row = tester.widget<Row>(
         find.descendant(of: cardFinder, matching: find.byType(Row)),
       );

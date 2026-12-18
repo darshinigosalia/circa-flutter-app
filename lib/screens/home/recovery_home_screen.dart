@@ -9,6 +9,7 @@ import '../track/track_hub_screen.dart';
 import '../track/symptoms_sub_screen.dart';
 import '../charts/charts_screen.dart';
 import '../common/circa_drawer.dart';
+import 'recovery_check_in_card.dart';
 import 'package:circa_app/utils/app_clock.dart';
 
 class RecoveryHomeScreen extends StatefulWidget {
@@ -99,6 +100,10 @@ class _RecoveryHomeScreenState extends State<RecoveryHomeScreen> {
                       ),
                       const SizedBox(height: 32),
                       
+                      if (shouldShowRecoveryCheckIn(profile, today)) ...[
+                        RecoveryCheckInCard(storage: widget.storage, profile: profile),
+                        const SizedBox(height: 24),
+                      ],
                       // Note card
                       Container(
                         width: double.infinity,
