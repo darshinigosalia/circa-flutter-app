@@ -58,7 +58,14 @@ void main() {
     expect(find.text('NOTHING LOGGED YET'), findsOneWidget);
     expect(find.text('Tap to note how today felt: energy, mood, cramps, anything.'), findsOneWidget);
     expect(find.byIcon(Icons.spa_outlined), findsOneWidget);
-    expect(find.byIcon(Icons.add), findsOneWidget);
+    final emptySymptomsCard = find.ancestor(
+      of: find.text('NOTHING LOGGED YET'),
+      matching: find.byType(Container),
+    ).first;
+    expect(
+      find.descendant(of: emptySymptomsCard, matching: find.byIcon(Icons.add)),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Displays X SYMPTOMS LOGGED with apricot chips and edit button when symptoms exist', (tester) async {

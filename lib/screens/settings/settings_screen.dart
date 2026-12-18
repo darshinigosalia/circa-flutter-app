@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'stealth_mode_screen.dart';
 import '../../theme/colors.dart';
@@ -159,12 +161,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
       lastPeriod = _pregnantDate!;
     }
 
-    final updated = profile.copyWith(isPregnant: true, lastPeriod: lastPeriod);
+    final updated = profile.copyWith(
+      isPregnant: true,
+      lastPeriod: lastPeriod,
+      pregnancyOutcome: null,
+      recoveryStartedAt: null,
+    );
     await widget.storage.saveProfile(updated);
     
     if (mounted) {
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => resolveHome(widget.storage.profile)),
+        MaterialPageRoute(builder: (_) => resolveHome(widget.storage.profile, widget.storage)),
         (route) => false,
       );
     }
@@ -543,9 +550,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  bool _isOtherAnchorKey(String? key) {
+    return key == 'Other' || (key != null && key.startsWith('Other: '));
+  }
+
   Future<void> _saveHormones(UserProfile profile) async {
+    final latestProfile = widget.storage.profile ?? profile;
     final hormones = _buildHormonesList();
-    await widget.storage.saveProfile(profile.copyWith(hormones: hormones));
+    final newEffective = _effectiveHormoneName('Other');
+
+    final oldOtherKey = _itemAnchors.keys
+        .where((k) => _isOtherAnchorKey(k) && k != newEffective)
+        .firstOrNull;
+    if (oldOtherKey != null) {
+      final migrated = Map<String, dynamic>.from(_itemAnchors.remove(oldOtherKey)!);
+      migrated['type'] = newEffective;
+      _itemAnchors[newEffective] = migrated;
+      _saveSetting('hormoneAnchors', _itemAnchors);
+    }
+
+    Map<String, dynamic>? updatedAnchor = latestProfile.anchor;
+    if (updatedAnchor != null && _isOtherAnchorKey(updatedAnchor['type'] as String?)) {
+      updatedAnchor = _itemAnchors[newEffective] != null
+          ? Map<String, dynamic>.from(_itemAnchors[newEffective]!)
+          : (Map<String, dynamic>.from(updatedAnchor)..['type'] = newEffective);
+    }
+
+    await widget.storage.saveProfile(
+      latestProfile.copyWith(hormones: hormones, anchor: updatedAnchor),
+    );
     if (mounted) setState(() {});
   }
 
@@ -594,6 +627,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted) setState(() {});
   }
 
+  void _showInfoSnackBar(String message) {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: CircaColors.ink,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _exportAllLogs() async {
+    final payload = {
+      'exportedAt': AppClock.now().toIso8601String(),
+      'profile': widget.storage.profile?.toJson(),
+      'logs': widget.storage.getAllLogs().map((l) => l.toJson()).toList(),
+      'medications': widget.storage.getAllMedications().map((m) => m.toJson()).toList(),
+      'appointments': widget.storage.getAllAppointments().map((a) => a.toJson()).toList(),
+    };
+    await Clipboard.setData(ClipboardData(text: jsonEncode(payload)));
+    _showInfoSnackBar("Exported your data to clipboard.");
+  }
+
   Future<void> _showDeleteDialog() async {
     final result = await showDialog<bool>(
       context: context,
@@ -624,7 +682,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       await widget.storage.clearAllData();
       if (mounted) {
         Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const IntroScreen()),
+          MaterialPageRoute(builder: (_) => IntroScreen(storage: widget.storage)),
           (route) => false,
         );
       }
@@ -758,8 +816,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 32),
             Text("YOUR DATA", style: CircaColors.eyebrow),
             const SizedBox(height: 12),
-            _buildActionRow("Download all logs", () { /* Stub */ }),
-            _buildActionRow("Restore from backup", () { /* Stub */ }),
+            _buildActionRow("Download all logs", _exportAllLogs),
+            _buildActionRow("Restore from backup", () => _showInfoSnackBar("Backup restore is coming soon.")),
             _buildActionRow("Delete my data and start fresh", _showDeleteDialog, isDestructive: true, isLast: true),
 
             // 5. DONATE
@@ -781,9 +839,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     style: CircaColors.helpText.copyWith(color: CircaColors.accentDeep.withValues(alpha: 0.8)),
                   ),
                   const SizedBox(height: 16),
-                  CircaButton(label: "Donate", onPressed: () {}),
+                  CircaButton(
+                    label: "Donate",
+                    onPressed: () => _showInfoSnackBar("Donations are coming soon."),
+                  ),
                   const SizedBox(height: 12),
-                  CircaButton(label: "Unlock colour themes", isGhost: true, onPressed: () {}),
+                  CircaButton(
+                    label: "Unlock colour themes",
+                    isGhost: true,
+                    onPressed: () => _showInfoSnackBar("Extra colour themes are coming soon."),
+                  ),
                 ],
               ),
             ),

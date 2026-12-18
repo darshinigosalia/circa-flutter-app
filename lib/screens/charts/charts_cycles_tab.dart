@@ -21,7 +21,7 @@ class _ChartsCyclesTabState extends State<ChartsCyclesTab> {
     if (startLog != null) {
       final updated = startLog.copyWith(anomalousCycle: isAnomalous, anomalousReason: isAnomalous ? startLog.anomalousReason : null);
       await widget.storage.saveLog(updated);
-      setState(() {});
+      if (mounted) setState(() {});
     }
   }
 
@@ -30,7 +30,7 @@ class _ChartsCyclesTabState extends State<ChartsCyclesTab> {
     if (startLog != null) {
       final updated = startLog.copyWith(anomalousReason: reason);
       await widget.storage.saveLog(updated);
-      setState(() {});
+      if (mounted) setState(() {});
     }
   }
 

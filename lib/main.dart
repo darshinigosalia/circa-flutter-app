@@ -65,7 +65,7 @@ class _CircaAppState extends State<CircaApp> with WidgetsBindingObserver {
         biometricOnly: false,
         persistAcrossBackgrounding: true,
       );
-      if (authenticated) {
+      if (authenticated && mounted) {
         setState(() {
           _isLocked = false;
         });

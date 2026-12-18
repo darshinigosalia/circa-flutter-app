@@ -35,6 +35,8 @@ Widget resolveHome(UserProfile? profile, [StorageService? storage]) {
   if (profile.isPregnant) {
     if (profile.lastPeriod != null) {
       return PregnancyHomeScreen(storage: activeStorage);
+    } else if (profile.hasUnknownLastPeriod) {
+      return UnknownPeriodHomeScreen(storage: activeStorage);
     } else {
       return GestationDateScreen(
         data: OnboardingData(

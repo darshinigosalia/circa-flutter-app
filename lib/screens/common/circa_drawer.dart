@@ -64,7 +64,7 @@ class CircaDrawer extends StatelessWidget {
                       Navigator.pop(context);
                       Navigator.of(context).pushAndRemoveUntil(
                         MaterialPageRoute(
-                            builder: (_) => resolveHome(storage.profile)),
+                            builder: (_) => resolveHome(storage.profile, storage)),
                         (route) => false,
                       );
                     },

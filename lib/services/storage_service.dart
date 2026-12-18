@@ -41,19 +41,25 @@ class StorageService extends ChangeNotifier {
     final logsBox = Hive.box<String>(_boxLogs);
     final profileBox = Hive.box<String>(_boxProfile);
     
-    // Load logs
+    // Load logs (skip corrupted records instead of crashing app boot)
     _logs.clear();
     for (var key in logsBox.keys) {
       final jsonStr = logsBox.get(key);
       if (jsonStr != null) {
-        _logs[key.toString()] = DayLog.fromJson(jsonDecode(jsonStr));
+        try {
+          _logs[key.toString()] = DayLog.fromJson(jsonDecode(jsonStr));
+        } catch (_) {}
       }
     }
     
     // Load profile
     final profileJson = profileBox.get(_profileKey);
     if (profileJson != null) {
-      _profile = UserProfile.fromJson(jsonDecode(profileJson));
+      try {
+        _profile = UserProfile.fromJson(jsonDecode(profileJson));
+      } catch (_) {
+        _profile = null;
+      }
     }
     
     _initialized = true;
@@ -175,7 +181,10 @@ class StorageService extends ChangeNotifier {
         allLogs,
         fallbackCycleLength: _profile!.cycleLengthInDays,
       );
-      final newPeriodLength = CycleExtractor.calculatePredictedPeriodLength(allLogs);
+      final newPeriodLength = CycleExtractor.calculatePredictedPeriodLength(
+        allLogs,
+        fallbackPeriodLength: _profile!.periodLengthInDays,
+      );
 
       final startDates = CycleMath.getPeriodStarts(allLogs);
       final latestStart = startDates.isNotEmpty ? startDates.last : null;
@@ -221,7 +230,10 @@ class StorageService extends ChangeNotifier {
         allLogs,
         fallbackCycleLength: _profile!.cycleLengthInDays,
       );
-      final newPeriodLength = CycleExtractor.calculatePredictedPeriodLength(allLogs);
+      final newPeriodLength = CycleExtractor.calculatePredictedPeriodLength(
+        allLogs,
+        fallbackPeriodLength: _profile!.periodLengthInDays,
+      );
       final startDates = CycleMath.getPeriodStarts(allLogs);
       final latestStart = startDates.isNotEmpty ? startDates.last : null;
 
@@ -252,7 +264,9 @@ class StorageService extends ChangeNotifier {
     for (var key in box.keys) {
       final jsonStr = box.get(key);
       if (jsonStr != null) {
-        meds.add(Medication.fromJson(jsonDecode(jsonStr)));
+        try {
+          meds.add(Medication.fromJson(jsonDecode(jsonStr)));
+        } catch (_) {}
       }
     }
     return meds;
@@ -293,7 +307,9 @@ class StorageService extends ChangeNotifier {
     for (var key in box.keys) {
       final jsonStr = box.get(key);
       if (jsonStr != null) {
-        appts.add(Appointment.fromJson(jsonDecode(jsonStr)));
+        try {
+          appts.add(Appointment.fromJson(jsonDecode(jsonStr)));
+        } catch (_) {}
       }
     }
     appts.sort((a, b) => a.date.compareTo(b.date));

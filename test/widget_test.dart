@@ -15,17 +15,11 @@ void main() {
     // "Let's begin" button is NOT visible initially
     expect(find.text("Let's begin"), findsNothing);
 
-    // Advance through 4 page transitions (to page 4)
-    for (int i = 0; i < 4; i++) {
-      await tester.pumpAndSettle();
-      await tester.pump(const Duration(milliseconds: 1000));
+    // Tap right side to advance until the final page mounts "Let's begin"
+    for (int i = 0; i < 10 && find.text("Let's begin").evaluate().isEmpty; i++) {
+      await tester.tapAt(const Offset(600, 300));
       await tester.pump();
     }
-
-    // Advance from page 4 to page 5
-    await tester.pumpAndSettle();
-    await tester.pump(const Duration(milliseconds: 1000));
-    await tester.pump(); // Draws page 5 initial frame
 
     // At the start of page 5, the button is in the tree but has opacity 0.0
     final initialOpacity = tester.widget<AnimatedOpacity>(
