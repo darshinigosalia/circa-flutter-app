@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../../theme/colors.dart';
 import '../../models/medication.dart';
 import '../../services/storage_service.dart';
+import '../common/circa_time_picker.dart';
 import 'package:circa_app/utils/app_clock.dart';
 
 class AddMedicationModal extends StatefulWidget {
@@ -15,12 +16,21 @@ class AddMedicationModal extends StatefulWidget {
   State<AddMedicationModal> createState() => _AddMedicationModalState();
 }
 
-class _AddMedicationModalState extends State<AddMedicationModal> {
+class _AddMedicationModalState extends State<AddMedicationModal>
+    with TickerProviderStateMixin {
   static const List<int> _quickMinuteOptions = [5, 10, 15, 30];
 
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _dosageController = TextEditingController();
   final TextEditingController _customMinutesController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+
+  late final AnimationController _hintAnimController;
+  late final AnimationController _bobController;
+  late final Animation<double> _fadeAnimation;
+  late final Animation<Offset> _slideAnimation;
+  late final Animation<double> _arrowBobAnimation;
+  bool _showScrollHint = false;
 
   String _frequency = 'everyday'; // 'everyday', 'every_week', 'specific_days', 'as_needed'
   final Set<int> _specificDays = {}; // 1..7 for Mon..Sun
@@ -62,10 +72,93 @@ class _AddMedicationModalState extends State<AddMedicationModal> {
       }
     }
     _customMinutesController.text = _reminderMinutesBefore.toString();
+
+    _hintAnimController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    );
+    _fadeAnimation = CurvedAnimation(
+      parent: _hintAnimController,
+      curve: Curves.easeOut,
+      reverseCurve: Curves.easeIn,
+    );
+    _slideAnimation = Tween<Offset>(
+      begin: const Offset(0, 0.35),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(
+        parent: _hintAnimController,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      ),
+    );
+
+    _bobController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1800),
+    );
+    _arrowBobAnimation = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 0.0, end: 4.0)
+            .chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 1,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 4.0, end: 0.0)
+            .chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 1,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 0.0, end: 4.0)
+            .chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 1,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 4.0, end: 0.0)
+            .chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 1,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 0.0, end: 4.0)
+            .chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 1,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 4.0, end: 0.0)
+            .chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 1,
+      ),
+    ]).animate(_bobController);
+
+    _scrollController.addListener(_updateScrollHintVisibility);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _updateScrollHintVisibility();
+    });
+  }
+
+  void _updateScrollHintVisibility() {
+    final shouldShow = _scrollController.hasClients &&
+        _scrollController.position.maxScrollExtent > 0 &&
+        _scrollController.position.pixels <
+            _scrollController.position.maxScrollExtent - 16;
+    if (shouldShow == _showScrollHint) return;
+    setState(() {
+      _showScrollHint = shouldShow;
+    });
+    if (shouldShow) {
+      _hintAnimController.forward();
+      _bobController.forward(from: 0);
+    } else {
+      _hintAnimController.reverse();
+    }
   }
 
   @override
   void dispose() {
+    _scrollController.removeListener(_updateScrollHintVisibility);
+    _scrollController.dispose();
+    _hintAnimController.dispose();
+    _bobController.dispose();
     _nameController.dispose();
     _dosageController.dispose();
     _customMinutesController.dispose();
@@ -128,22 +221,9 @@ class _AddMedicationModalState extends State<AddMedicationModal> {
   }
 
   Future<void> _pickTime(int index) async {
-    final picked = await showTimePicker(
+    final picked = await showCircaTimePicker(
       context: context,
       initialTime: _selectedTimes[index],
-      builder: (context, child) {
-        return Theme(
-          data: ThemeData.light().copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: CircaColors.clay,
-              onPrimary: Colors.white,
-              surface: CircaColors.bg,
-              onSurface: CircaColors.ink,
-            ),
-          ),
-          child: child!,
-        );
-      },
     );
     if (picked != null) {
       setState(() {
@@ -202,48 +282,72 @@ class _AddMedicationModalState extends State<AddMedicationModal> {
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.medication != null;
+    final mediaQuery = MediaQuery.of(context);
+    final availableHeight =
+        (mediaQuery.size.height - mediaQuery.viewInsets.bottom).clamp(0.0, double.infinity);
+    final sheetHeight =
+        (mediaQuery.size.height * 0.85).clamp(0.0, availableHeight);
 
-    return Container(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom + 32,
-        left: 26,
-        right: 26,
-        top: 16,
-      ),
-      decoration: const BoxDecoration(
-        color: CircaColors.paper,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: CircaColors.line,
-                  borderRadius: BorderRadius.circular(2),
+    return Padding(
+      padding: EdgeInsets.only(bottom: mediaQuery.viewInsets.bottom),
+      child: SizedBox(
+        height: sheetHeight,
+        child: Container(
+          decoration: const BoxDecoration(
+            color: CircaColors.paper,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(26, 16, 26, 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: CircaColors.line,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          isEditing ? "Save changes" : "Add medication",
+                          style: CircaColors.title.copyWith(fontSize: 20),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.pop(context),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  isEditing ? "Save changes" : "Add medication",
-                  style: CircaColors.title.copyWith(fontSize: 20),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.pop(context),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
+              Expanded(
+                child: Stack(
+                  children: [
+                    NotificationListener<ScrollMetricsNotification>(
+                      onNotification: (_) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted) _updateScrollHintVisibility();
+                        });
+                        return false;
+                      },
+                      child: SingleChildScrollView(
+                        controller: _scrollController,
+                        padding: const EdgeInsets.fromLTRB(26, 8, 26, 24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
 
             TextField(
               controller: _nameController,
@@ -383,12 +487,15 @@ class _AddMedicationModalState extends State<AddMedicationModal> {
                                             children: [
                                               Text(
                                                 _selectedTimes[index].format(context),
-                                                style: const TextStyle(fontSize: 16),
+                                                style: const TextStyle(
+                                                  fontSize: 16,
+                                                  color: CircaColors.ink,
+                                                ),
                                               ),
                                               const Icon(
                                                 Icons.access_time,
                                                 size: 18,
-                                                color: CircaColors.muted,
+                                                color: CircaColors.ink,
                                               ),
                                             ],
                                           ),
@@ -596,29 +703,110 @@ class _AddMedicationModalState extends State<AddMedicationModal> {
                   : const SizedBox.shrink(),
             ),
 
-            const SizedBox(height: 32),
-            SizedBox(
-              width: double.infinity,
-              height: 56,
-              child: ElevatedButton(
-                onPressed: _save,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: CircaColors.brandSage,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(28),
-                  ),
-                  textStyle: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    fontFamily: 'HankenGrotesque',
+                          ],
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: 20,
+                      right: 20,
+                      bottom: 12,
+                      child: IgnorePointer(
+                        child: Center(
+                          child: SlideTransition(
+                            position: _slideAnimation,
+                            child: FadeTransition(
+                              opacity: _fadeAnimation,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 9,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: CircaColors.ink,
+                                  borderRadius: BorderRadius.circular(100),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.16),
+                                      blurRadius: 12,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Text(
+                                      "More options below",
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    AnimatedBuilder(
+                                      animation: _arrowBobAnimation,
+                                      builder: (context, child) {
+                                        return Transform.translate(
+                                          offset: Offset(0, _arrowBobAnimation.value),
+                                          child: child,
+                                        );
+                                      },
+                                      child: const Icon(
+                                        Icons.arrow_downward_rounded,
+                                        size: 16,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: EdgeInsets.fromLTRB(
+                  26,
+                  14,
+                  26,
+                  24 + mediaQuery.padding.bottom,
+                ),
+                decoration: const BoxDecoration(
+                  color: CircaColors.warmCream,
+                  border: Border(
+                    top: BorderSide(color: CircaColors.line, width: 1),
                   ),
                 ),
-                child: Text(isEditing ? "Save changes" : "Add medication"),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 56,
+                  child: ElevatedButton(
+                    onPressed: _save,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: CircaColors.brandSage,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(28),
+                      ),
+                      textStyle: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        fontFamily: 'HankenGrotesque',
+                      ),
+                    ),
+                    child: Text(isEditing ? "Save changes" : "Add medication"),
+                  ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

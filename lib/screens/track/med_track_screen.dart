@@ -23,8 +23,11 @@ class MedTrackScreen extends StatefulWidget {
 }
 
 class _MedTrackScreenState extends State<MedTrackScreen> {
+  static const Color _warmUmber = Color(0xFF5C4B3B);
+
   List<Medication> _medications = [];
   List<Appointment> _appointments = [];
+  bool _isEditing = false;
 
   @override
   void initState() {
@@ -63,14 +66,59 @@ class _MedTrackScreenState extends State<MedTrackScreen> {
     }
   }
 
-  void _deleteMedication(String id) async {
-    await widget.storage.deleteMedication(id);
+  Future<void> _deleteMedication(Medication med) async {
+    await widget.storage.deleteMedication(med.id);
     _loadData();
+    if (!mounted) return;
+    if (_medications.isEmpty && _appointments.isEmpty) {
+      setState(() => _isEditing = false);
+    }
+    _showUndoSnackBar(
+      label: med.name,
+      onUndo: () async {
+        await widget.storage.saveMedication(med);
+        if (mounted) _loadData();
+      },
+    );
   }
 
-  void _deleteAppointment(String id) async {
-    await widget.storage.deleteAppointment(id);
+  Future<void> _deleteAppointment(Appointment appt) async {
+    await widget.storage.deleteAppointment(appt.id);
     _loadData();
+    if (!mounted) return;
+    if (_medications.isEmpty && _appointments.isEmpty) {
+      setState(() => _isEditing = false);
+    }
+    _showUndoSnackBar(
+      label: appt.name,
+      onUndo: () async {
+        await widget.storage.saveAppointment(appt);
+        if (mounted) _loadData();
+      },
+    );
+  }
+
+  void _showUndoSnackBar({
+    required String label,
+    required Future<void> Function() onUndo,
+  }) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('Removed $label'),
+        backgroundColor: CircaColors.ink,
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 4),
+        action: SnackBarAction(
+          label: 'Undo',
+          textColor: CircaColors.warmCream,
+          onPressed: () {
+            onUndo();
+          },
+        ),
+      ),
+    );
   }
 
   @override
@@ -104,7 +152,44 @@ class _MedTrackScreenState extends State<MedTrackScreen> {
                       style: CircaColors.helpText,
                     ),
                     const SizedBox(height: 40),
-                    Text("TRACKING", style: CircaColors.eyebrow),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text("SCHEDULED", style: CircaColors.eyebrow),
+                        if (_medications.isNotEmpty || _appointments.isNotEmpty)
+                          GestureDetector(
+                            onTap: () => setState(() => _isEditing = !_isEditing),
+                            behavior: HitTestBehavior.opaque,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: _isEditing
+                                  ? BoxDecoration(
+                                      color: CircaColors.accentSoft,
+                                      borderRadius: BorderRadius.circular(12),
+                                    )
+                                  : null,
+                              child: _isEditing
+                                  ? const Icon(
+                                      Icons.check_rounded,
+                                      size: 18,
+                                      color: CircaColors.brandSage,
+                                      semanticLabel: 'Done editing',
+                                    )
+                                  : const Text(
+                                      "Edit",
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: CircaColors.brandSage,
+                                      ),
+                                    ),
+                            ),
+                          ),
+                      ],
+                    ),
                     const SizedBox(height: 16),
                     
                     if (_medications.isEmpty && _appointments.isEmpty)
@@ -179,7 +264,7 @@ class _MedTrackScreenState extends State<MedTrackScreen> {
     return Dismissible(
       key: Key('med_${med.id}'),
       direction: DismissDirection.endToStart,
-      onDismissed: (_) => _deleteMedication(med.id),
+      onDismissed: (_) => _deleteMedication(med),
       background: Container(
         margin: const EdgeInsets.only(bottom: 12),
         decoration: BoxDecoration(
@@ -191,7 +276,7 @@ class _MedTrackScreenState extends State<MedTrackScreen> {
         child: Icon(Icons.delete_outline, color: Colors.red.shade700),
       ),
       child: GestureDetector(
-        onTap: () => _showMedicationSheet(med: med),
+        onTap: _isEditing ? null : () => _showMedicationSheet(med: med),
         child: Container(
           margin: const EdgeInsets.only(bottom: 12),
           padding: const EdgeInsets.all(16),
@@ -202,6 +287,11 @@ class _MedTrackScreenState extends State<MedTrackScreen> {
           ),
           child: Row(
             children: [
+              if (_isEditing)
+                _buildDeleteMinusButton(
+                  tooltip: 'Remove ${med.name}',
+                  onTap: () => _deleteMedication(med),
+                ),
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
@@ -244,7 +334,7 @@ class _MedTrackScreenState extends State<MedTrackScreen> {
     return Dismissible(
       key: Key('appt_${appt.id}'),
       direction: DismissDirection.endToStart,
-      onDismissed: (_) => _deleteAppointment(appt.id),
+      onDismissed: (_) => _deleteAppointment(appt),
       background: Container(
         margin: const EdgeInsets.only(bottom: 12),
         decoration: BoxDecoration(
@@ -256,7 +346,7 @@ class _MedTrackScreenState extends State<MedTrackScreen> {
         child: Icon(Icons.delete_outline, color: Colors.red.shade700),
       ),
       child: GestureDetector(
-        onTap: () => _showAppointmentSheet(appt: appt),
+        onTap: _isEditing ? null : () => _showAppointmentSheet(appt: appt),
         child: Container(
           margin: const EdgeInsets.only(bottom: 12),
           padding: const EdgeInsets.all(16),
@@ -267,6 +357,11 @@ class _MedTrackScreenState extends State<MedTrackScreen> {
           ),
           child: Row(
             children: [
+              if (_isEditing)
+                _buildDeleteMinusButton(
+                  tooltip: 'Remove ${appt.name}',
+                  onTap: () => _deleteAppointment(appt),
+                ),
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
@@ -300,6 +395,35 @@ class _MedTrackScreenState extends State<MedTrackScreen> {
                   child: const Icon(Icons.notifications_active, size: 14, color: CircaColors.clay),
                 ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDeleteMinusButton({
+    required String tooltip,
+    required VoidCallback onTap,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 12),
+      child: Tooltip(
+        message: tooltip,
+        child: GestureDetector(
+          onTap: onTap,
+          behavior: HitTestBehavior.opaque,
+          child: Container(
+            width: 24,
+            height: 24,
+            decoration: const BoxDecoration(
+              color: _warmUmber,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.remove_rounded,
+              size: 16,
+              color: Colors.white,
+            ),
           ),
         ),
       ),

@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../theme/colors.dart';
 import '../../models/appointment.dart';
 import '../../services/storage_service.dart';
+import '../common/circa_time_picker.dart';
 import 'package:circa_app/utils/app_clock.dart';
 import 'package:circa_app/utils/pregnancy_math.dart';
 
@@ -187,22 +188,9 @@ class _AddAppointmentModalState extends State<AddAppointmentModal> {
   }
 
   Future<void> _pickTime() async {
-    final picked = await showTimePicker(
+    final picked = await showCircaTimePicker(
       context: context,
       initialTime: _selectedTime ?? const TimeOfDay(hour: 9, minute: 0),
-      builder: (context, child) {
-        return Theme(
-          data: ThemeData.light().copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: CircaColors.clay,
-              onPrimary: Colors.white,
-              surface: CircaColors.bg,
-              onSurface: CircaColors.ink,
-            ),
-          ),
-          child: child!,
-        );
-      },
     );
     if (picked != null) {
       setState(() {

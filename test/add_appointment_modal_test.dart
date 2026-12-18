@@ -9,6 +9,7 @@ import 'package:circa_app/models/user_profile.dart';
 import 'package:circa_app/screens/track/add_appointment_modal.dart';
 import 'package:circa_app/screens/track/med_track_screen.dart';
 import 'package:circa_app/services/storage_service.dart';
+import 'package:circa_app/theme/colors.dart';
 
 void main() {
   late Directory tempDir;
@@ -212,5 +213,41 @@ void main() {
 
     expect(find.text('Prenatal Visit'), findsOneWidget);
     expect(find.text('Every 2 weeks · Next: Jan 23 · 9:00 AM'), findsOneWidget);
+  });
+
+  testWidgets('Time (opt) uses shared circa time picker and renders selected time in primary ink', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: CircaColors.theme,
+        home: Scaffold(
+          body: AddAppointmentModal(storage: storage),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Empty placeholder uses muted styling
+    final placeholder = tester.widget<Text>(find.text('Time (opt)'));
+    expect(placeholder.style?.color, CircaColors.muted);
+
+    // Tapping Time (opt) opens the shared circa time picker
+    await tester.ensureVisible(find.text('Time (opt)'));
+    await tester.tap(find.text('Time (opt)'));
+    await tester.pumpAndSettle();
+
+    final pickerTheme = Theme.of(tester.element(find.byType(TimePickerDialog)));
+    expect(pickerTheme.timePickerTheme.backgroundColor, CircaColors.warmCream);
+    expect(pickerTheme.timePickerTheme.dialBackgroundColor, CircaColors.accentSoft);
+    expect(pickerTheme.timePickerTheme.dialHandColor, CircaColors.brandSage);
+    expect(pickerTheme.timePickerTheme.hourMinuteTextStyle?.fontSize, 34);
+    expect(pickerTheme.timePickerTheme.dayPeriodTextStyle?.fontSize, 12);
+    expect(pickerTheme.timePickerTheme.helpTextStyle?.fontSize, 13);
+
+    // Confirming OK renders selected time (9:00 AM) with crisp primary dark ink
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    final selectedTimeText = tester.widget<Text>(find.text('9:00 AM'));
+    expect(selectedTimeText.style?.color, CircaColors.ink);
   });
 }

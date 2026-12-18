@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hive/hive.dart';
+import 'package:circa_app/models/appointment.dart';
 import 'package:circa_app/models/medication.dart';
 import 'package:circa_app/screens/track/add_medication_modal.dart';
 import 'package:circa_app/screens/track/med_track_screen.dart';
 import 'package:circa_app/services/storage_service.dart';
+import 'package:circa_app/theme/colors.dart';
 
 void main() {
   late Directory tempDir;
@@ -176,7 +178,10 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: MedTrackScreen(storage: storage),
+        home: MedTrackScreen(
+          key: const ValueKey('populated'),
+          storage: storage,
+        ),
       ),
     );
     await tester.pump();
@@ -212,5 +217,210 @@ void main() {
     expect(find.text('200 mg'), findsOneWidget);
     expect(find.text('10'), findsOneWidget);
     expect(find.text('8:00 AM → 7:50 AM  ·  8:00 PM → 7:50 PM'), findsOneWidget);
+  });
+
+  testWidgets('TIMES field uses crisp ink styling and time picker uses circa palette', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: CircaColors.theme,
+        home: Scaffold(
+          body: AddMedicationModal(storage: storage),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final timeText = tester.widget<Text>(find.text('8:00 AM'));
+    expect(timeText.style?.color, CircaColors.ink);
+
+    final clockIcon = tester.widget<Icon>(find.byIcon(Icons.access_time));
+    expect(clockIcon.color, CircaColors.ink);
+
+    await tester.ensureVisible(find.text('8:00 AM'));
+    await tester.tap(find.text('8:00 AM'));
+    await tester.pumpAndSettle();
+
+    final pickerTheme = Theme.of(tester.element(find.byType(TimePickerDialog)));
+    expect(pickerTheme.timePickerTheme.backgroundColor, CircaColors.warmCream);
+    expect(pickerTheme.timePickerTheme.dialBackgroundColor, CircaColors.accentSoft);
+    expect(pickerTheme.timePickerTheme.dialHandColor, CircaColors.brandSage);
+    expect(pickerTheme.timePickerTheme.entryModeIconColor, CircaColors.brandSage);
+    expect(
+      WidgetStateProperty.resolveAs(
+        pickerTheme.timePickerTheme.dayPeriodColor,
+        {WidgetState.selected},
+      ),
+      CircaColors.brandSage,
+    );
+    expect(
+      WidgetStateProperty.resolveAs(
+        pickerTheme.timePickerTheme.dayPeriodColor,
+        {},
+      ),
+      CircaColors.warmCream,
+    );
+    expect(
+      WidgetStateProperty.resolveAs(
+        pickerTheme.timePickerTheme.hourMinuteColor,
+        {WidgetState.selected},
+      ),
+      CircaColors.brandSage,
+    );
+    expect(
+      WidgetStateProperty.resolveAs(
+        pickerTheme.timePickerTheme.hourMinuteColor,
+        {},
+      ),
+      CircaColors.bg,
+    );
+    expect(pickerTheme.timePickerTheme.hourMinuteTextStyle?.fontSize, 34);
+    expect(pickerTheme.timePickerTheme.dayPeriodTextStyle?.fontSize, 12);
+    expect(pickerTheme.timePickerTheme.helpTextStyle?.fontSize, 13);
+    expect(
+      pickerTheme.timePickerTheme.padding,
+      const EdgeInsets.fromLTRB(18, 16, 18, 10),
+    );
+  });
+
+  testWidgets('Modal sheet height stays locked and scroll hint fades out at bottom', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: CircaColors.theme,
+        home: Scaffold(
+          body: AddMedicationModal(storage: storage),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final modalFinder = find.byType(AddMedicationModal);
+    final initialRect = tester.getRect(modalFinder);
+    final ctaFinder = find.widgetWithText(ElevatedButton, 'Add medication');
+    final initialCtaRect = tester.getRect(ctaFinder);
+
+    // Initially on 800x600 viewport, content overflows so "More options below" is shown
+    final hintFadeFinder = find
+        .ancestor(
+          of: find.text('More options below'),
+          matching: find.byType(FadeTransition),
+        )
+        .first;
+    expect(tester.widget<FadeTransition>(hintFadeFinder).opacity.value, 1.0);
+
+    // Adding multiple TIMES rows does not push sheet upward or move pinned CTA
+    await tester.ensureVisible(find.text('Add another time'));
+    await tester.tap(find.text('Add another time'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Add another time'));
+    await tester.tap(find.text('Add another time'));
+    await tester.pumpAndSettle();
+
+    expect(tester.getRect(modalFinder), initialRect);
+    expect(tester.getRect(ctaFinder), initialCtaRect);
+
+    // Scroll to the very bottom of the form body -> hint fades out
+    final scrollView = tester.widget<SingleChildScrollView>(
+      find.descendant(
+        of: modalFinder,
+        matching: find.byType(SingleChildScrollView),
+      ),
+    );
+    scrollView.controller!.jumpTo(scrollView.controller!.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<FadeTransition>(hintFadeFinder).opacity.value, 0.0);
+  });
+
+  testWidgets('MedTrackScreen SCHEDULED header toggles Edit/✓ and deletes via minus button with Undo', (tester) async {
+    // Empty state: SCHEDULED is shown and Edit is hidden
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MedTrackScreen(
+          key: const ValueKey('empty'),
+          storage: storage,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('SCHEDULED'), findsOneWidget);
+    expect(find.text('TRACKING'), findsNothing);
+    expect(find.text('Edit'), findsNothing);
+
+    // Seed one medication and one appointment
+    await tester.runAsync(() async {
+      await storage.saveMedication(
+        Medication(
+          id: 'med-del-1',
+          name: 'Folic Acid',
+          dosage: '400 mcg',
+          frequency: 'everyday',
+          times: ['08:00'],
+        ),
+      );
+      await storage.saveAppointment(
+        Appointment(
+          id: 'appt-del-1',
+          name: 'OB Checkup',
+          date: DateTime(2027, 2, 1),
+          time: '9:00 AM',
+        ),
+      );
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MedTrackScreen(
+          key: const ValueKey('populated'),
+          storage: storage,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Edit'), findsOneWidget);
+    expect(find.byIcon(Icons.remove_rounded), findsNothing);
+
+    // Enter edit mode -> Edit swaps to checkmark, minus buttons appear
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Edit'), findsNothing);
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.remove_rounded), findsNWidgets(2));
+
+    // Tapping a card in edit mode does not open the edit modal
+    await tester.tap(find.text('Folic Acid'));
+    await tester.pumpAndSettle();
+    expect(find.text('Save changes'), findsNothing);
+
+    // Tapping the medication minus button removes it and shows Undo
+    await tester.tap(find.byIcon(Icons.remove_rounded).first);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Folic Acid'), findsNothing);
+    expect(storage.getAllMedications(), isEmpty);
+    expect(find.text('Removed Folic Acid'), findsOneWidget);
+    expect(find.text('Undo'), findsOneWidget);
+
+    // Tapping Undo restores the medication
+    await tester.tap(find.text('Undo'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Folic Acid'), findsOneWidget);
+    expect(storage.getAllMedications().length, 1);
+
+    // Tapping checkmark exits edit mode and restores tap-to-edit
+    await tester.tap(find.byIcon(Icons.check_rounded));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Edit'), findsOneWidget);
+    expect(find.byIcon(Icons.remove_rounded), findsNothing);
+
+    await tester.tap(find.text('Folic Acid'));
+    await tester.pumpAndSettle();
+    expect(find.text('Save changes'), findsNWidgets(2));
   });
 }
