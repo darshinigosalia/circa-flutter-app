@@ -6,6 +6,7 @@ import '../screens/home/recovery_home_screen.dart';
 import '../screens/home/pregnancy_home_screen.dart';
 import '../screens/onboarding/gestation_date_screen.dart';
 import '../screens/home/cycle_home_screen.dart';
+import '../screens/home/unknown_period_home_screen.dart';
 import '../screens/onboarding/date_entry_screen.dart';
 import '../screens/home/home_tracking_screen.dart';
 import '../screens/onboarding/intro_screen.dart';
@@ -56,6 +57,8 @@ Widget resolveHome(UserProfile? profile, [StorageService? storage]) {
           showFertility: profile.showFertility,
         ),
       );
+    } else if (profile.hasUnknownLastPeriod) {
+      return UnknownPeriodHomeScreen(storage: activeStorage);
     } else {
       return DateEntryScreen(
         data: OnboardingData(

@@ -15,16 +15,16 @@ class ForgotPeriodScreen extends StatelessWidget {
 
   const ForgotPeriodScreen({super.key, required this.data, this.storage});
 
-  void _completeOnboarding(BuildContext context) async {
-    final activeStorage = storage ?? storageService;
+  UserProfile _buildUnknownPeriodProfile(StorageService activeStorage) {
     final existingProfile = activeStorage.profile;
-    final profile = existingProfile != null
+    return existingProfile != null
         ? existingProfile.copyWith(
             cycleType: data.cycleType ?? CycleType.periods,
             showFertility: data.showFertility ?? false,
             isPregnant: data.isPregnant ?? false,
             lastPeriod: null,
             pregnancyOutcome: null,
+            hasUnknownLastPeriod: true,
           )
         : UserProfile(
             cycleType: data.cycleType ?? CycleType.periods,
@@ -32,59 +32,44 @@ class ForgotPeriodScreen extends StatelessWidget {
             isPregnant: data.isPregnant ?? false,
             lastPeriod: null, // intentionally null
             cycleLengthInDays: 28,
+            hasUnknownLastPeriod: true,
           );
+  }
 
-    // Save and resolve home
+  Future<void> _completeOnboarding(BuildContext context) async {
+    final activeStorage = storage ?? storageService;
+    final profile = _buildUnknownPeriodProfile(activeStorage);
+
     await activeStorage.seedFromOnboarding(profile);
     if (!context.mounted) return;
-    
+
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => resolveHome(profile, activeStorage)),
       (route) => false,
     );
   }
 
-  void _trackSymptom(BuildContext context) async {
+  Future<void> _trackSymptom(BuildContext context) async {
     final activeStorage = storage ?? storageService;
-    final existingProfile = activeStorage.profile;
-    final profile = existingProfile != null
-        ? existingProfile.copyWith(
-            cycleType: data.cycleType ?? CycleType.periods,
-            showFertility: data.showFertility ?? false,
-            isPregnant: data.isPregnant ?? false,
-            lastPeriod: null,
-            pregnancyOutcome: null,
-          )
-        : UserProfile(
-            cycleType: data.cycleType ?? CycleType.periods,
-            showFertility: data.showFertility ?? false,
-            isPregnant: data.isPregnant ?? false,
-            lastPeriod: null, // intentionally null
-            cycleLengthInDays: 28,
-          );
+    final profile = _buildUnknownPeriodProfile(activeStorage);
 
-    // Save and resolve home
     await activeStorage.seedFromOnboarding(profile);
     if (!context.mounted) return;
-    
-    // Clear stack, go to home, then push TrackHubScreen
-    Navigator.of(context).pushAndRemoveUntil(
+
+    final navigator = Navigator.of(context);
+    navigator.pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => resolveHome(profile, activeStorage)),
       (route) => false,
     );
-    // Home routing will handle setting up the home screen, wait a tiny bit to push the next screen
-    Future.microtask(() {
-      if (!context.mounted) return;
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => TrackHubScreen(
-            date: AppClock.now(),
-            data: data,
-            storage: activeStorage,
-          ),
+    navigator.push(
+      MaterialPageRoute(
+        builder: (_) => TrackHubScreen(
+          date: AppClock.now(),
+          data: data,
+          storage: activeStorage,
         ),
-      );
-    });
+      ),
+    );
   }
 
   @override
@@ -94,10 +79,7 @@ class ForgotPeriodScreen extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: CircaColors.ink),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
+        automaticallyImplyLeading: false,
       ),
       body: SafeArea(
         child: Padding(

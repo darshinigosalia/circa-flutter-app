@@ -186,6 +186,7 @@ class StorageService extends ChangeNotifier {
           lastPeriod: latestStart,
           cycleLengthInDays: newCycleLength,
           periodLengthInDays: newPeriodLength,
+          hasUnknownLastPeriod: false,
         ));
       } else if (!isStartDate && _profile!.lastPeriod != null && normalizedDate.isAtSameMomentAs(_profile!.lastPeriod!)) {
         await saveProfile(_profile!.copyWith(
