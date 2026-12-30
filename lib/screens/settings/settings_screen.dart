@@ -53,6 +53,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'https://darshinigosalia.github.io/circa-flutter-app/privacy';
   static const String _supportUrl =
       'https://darshinigosalia.github.io/circa-flutter-app/support';
+  static const String _donateUrl =
+      'https://darshinigosalia.github.io/circa-flutter-app/donate';
 
   static const List<String> _contraceptionOptions = [
     "Birth control pill",
@@ -825,7 +827,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _buildActionRow("Download all logs", _exportAllLogs),
             _buildActionRow("Delete my data and start fresh", _showDeleteDialog, isDestructive: true, isLast: true),
 
-            // 5. ABOUT & SUPPORT
+            // 5. DONATE
+            const SizedBox(height: 32),
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: CircaColors.accentSoft,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: CircaColors.accentDeep.withValues(alpha: 0.3), width: 1.5),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text("Help Circa grow", style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18, color: CircaColors.accentDeep)),
+                  const SizedBox(height: 8),
+                  Text(
+                    "Circa is, and always will be, completely free. If you'd like to chip in, your support helps fund new features and keep Circa independent.",
+                    style: CircaColors.helpText.copyWith(color: CircaColors.accentDeep.withValues(alpha: 0.8)),
+                  ),
+                  const SizedBox(height: 16),
+                  CircaButton(
+                    label: "Donate",
+                    onPressed: () => _openExternalUrl(_donateUrl),
+                  ),
+                ],
+              ),
+            ),
+
+            // 6. ABOUT & SUPPORT
             const SizedBox(height: 32),
             Text("ABOUT & SUPPORT", style: CircaColors.eyebrow),
             const SizedBox(height: 12),
