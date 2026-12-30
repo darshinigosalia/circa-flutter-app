@@ -75,17 +75,24 @@ void main() {
     expect(find.text('Help Circa grow'), findsOneWidget);
     expect(find.text('Donate'), findsOneWidget);
 
+    // 6. ABOUT & SUPPORT
+    expect(find.text('ABOUT & SUPPORT'), findsOneWidget);
+    expect(find.text('Privacy Policy'), findsOneWidget);
+    expect(find.text('Support & FAQ'), findsOneWidget);
+
     // Verify section vertical order
     final remindersY = tester.getTopLeft(find.text('REMINDERS')).dy;
     final homeScreenY = tester.getTopLeft(find.text('HOME SCREEN')).dy;
     final privacyY = tester.getTopLeft(find.text('PRIVACY AND DISCRETION')).dy;
     final yourDataY = tester.getTopLeft(find.text('YOUR DATA')).dy;
     final donateY = tester.getTopLeft(find.text('Help Circa grow')).dy;
+    final aboutY = tester.getTopLeft(find.text('ABOUT & SUPPORT')).dy;
 
     expect(remindersY, lessThan(homeScreenY));
     expect(homeScreenY, lessThan(privacyY));
     expect(privacyY, lessThan(yourDataY));
     expect(yourDataY, lessThan(donateY));
+    expect(donateY, lessThan(aboutY));
   });
 
   testWidgets('Home Screen toggles persist to StorageService', (tester) async {

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'stealth_mode_screen.dart';
 import '../../theme/colors.dart';
 import '../../models/user_profile.dart';
@@ -47,6 +48,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _otherHormoneSelected = false;
   final TextEditingController _otherHormoneController = TextEditingController();
   final Map<String, Map<String, dynamic>> _itemAnchors = {};
+
+  static const String _privacyPolicyUrl =
+      'https://darshinigosalia.github.io/circa-flutter-app/privacy';
+  static const String _supportUrl =
+      'https://darshinigosalia.github.io/circa-flutter-app/support';
 
   static const List<String> _contraceptionOptions = [
     "Birth control pill",
@@ -853,6 +859,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
             
+            // 6. ABOUT & SUPPORT
+            const SizedBox(height: 32),
+            Text("ABOUT & SUPPORT", style: CircaColors.eyebrow),
+            const SizedBox(height: 12),
+            _buildActionRow("Privacy Policy", () => _openExternalUrl(_privacyPolicyUrl)),
+            _buildActionRow("Support & FAQ", () => _openExternalUrl(_supportUrl), isLast: true),
+
             const SizedBox(height: 32),
             const Center(
               child: Text(
@@ -1164,6 +1177,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+
+  Future<void> _openExternalUrl(String url) async {
+    final uri = Uri.parse(url);
+    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!launched && mounted) {
+      _showInfoSnackBar("Could not open link. Please visit $url");
+    }
+  }
 
   Widget _buildToggleRow(String label, bool value, ValueChanged<bool> onChanged, {String? sub, bool isLast = false}) {
     return Container(
