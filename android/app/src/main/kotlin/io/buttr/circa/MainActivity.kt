@@ -1,4 +1,4 @@
-package com.circa.circa_app
+package io.buttr.circa
 
 import io.flutter.embedding.android.FlutterActivity
 
